@@ -1,7 +1,13 @@
 #include "Audio/AriaVoiceComponent.h"
 
+#include "MarsSurvival.h"
 #include "Audio/MarsProceduralSynth.h"
+#include "Audio/MarsSpeechEngine.h"
+#include "Core/MarsNarrativeDirector.h"
+#include "Core/MarsUserSettings.h"
+#include "Async/Async.h"
 #include "GameFramework/Actor.h"
+#include "HAL/PlatformTime.h"
 
 namespace
 {
@@ -20,8 +26,8 @@ namespace
 		return Words[C - TEXT('0')];
 	}
 
-	/** Uppercase, numbers spelled out, symbols to words, punctuation kept as pause markers. */
-	FString Normalise(FString Text, int32 MaxChars)
+	/** Classic synth: uppercase, numbers spelled out, symbols to words, punctuation kept as pause markers. */
+	FString NormaliseClassic(FString Text, int32 MaxChars)
 	{
 		Text.ReplaceInline(TEXT("A.R.I.A.:"), TEXT(""));
 		Text.ReplaceInline(TEXT("A.R.I.A."), TEXT("ARIA"));
@@ -41,7 +47,6 @@ namespace
 			}
 			Text = Text.Left(Cut);
 		}
-
 		FString Out;
 		for (int32 i = 0; i < Text.Len(); ++i)
 		{
@@ -61,11 +66,22 @@ namespace
 		}
 		return Out;
 	}
+
+	/** Strip the HUD speaker tag; key for the "said that recently" check. */
+	FString CleanLine(const FString& Text)
+	{
+		FString T = Text;
+		T.ReplaceInline(TEXT("A.R.I.A.:"), TEXT(""));
+		return T.TrimStartAndEnd();
+	}
 }
 
 UAriaVoiceComponent::UAriaVoiceComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickInterval = 0.05f;
+	// Keeps talking while the game is paused (pause menu over a story line).
+	PrimaryComponentTick.bTickEvenWhenPaused = true;
 }
 
 UMarsProceduralSynth* UAriaVoiceComponent::GetSynth() const
@@ -73,21 +89,227 @@ UMarsProceduralSynth* UAriaVoiceComponent::GetSynth() const
 	return GetOwner() ? GetOwner()->FindComponentByClass<UMarsProceduralSynth>() : nullptr;
 }
 
-bool UAriaVoiceComponent::IsSpeaking() const
+bool UAriaVoiceComponent::IsSynthBusy() const
 {
 	const UMarsProceduralSynth* Synth = GetSynth();
-	return Synth && Synth->IsSpeaking();
+	return Synth && Synth->IsSpeaking() && FPlatformTime::Seconds() < PlayingUntil + 1.0;
 }
 
-void UAriaVoiceComponent::Speak(const FString& Text)
+bool UAriaVoiceComponent::IsSpeaking() const
+{
+	return bRendering || Queue.Num() > 0 || IsSynthBusy();
+}
+
+void UAriaVoiceComponent::Speak(const FString& Text, EAriaLinePriority Priority)
+{
+	FLine Line;
+	Line.Text = CleanLine(Text);
+	Line.Priority = Priority;
+	Line.bAria = true;
+	Line.PitchHintHz = BasePitchHz;
+	Enqueue(MoveTemp(Line));
+}
+
+void UAriaVoiceComponent::SpeakAs(const FString& Text, float PitchHintHz)
+{
+	FLine Line;
+	Line.Text = CleanLine(Text);
+	Line.Priority = EAriaLinePriority::Normal;
+	Line.bAria = false;
+	Line.PitchHintHz = PitchHintHz;
+	Enqueue(MoveTemp(Line));
+}
+
+void UAriaVoiceComponent::StopAll()
+{
+	Queue.Reset();
+	++RenderSerial;          // a render still in flight is dropped when it lands
+	bRendering = false;
+	if (UMarsProceduralSynth* Synth = GetSynth())
+	{
+		Synth->StopSpeech();
+	}
+}
+
+void UAriaVoiceComponent::Enqueue(FLine&& Line)
+{
+	if (!bVoiceEnabled || Line.Text.IsEmpty() || FMarsUserSettings::Get().AriaVoiceStyle == 3)
+	{
+		return;
+	}
+	const double Now = FPlatformTime::Seconds();
+	for (auto It = RecentLines.CreateIterator(); It; ++It)
+	{
+		if (Now - It.Value() > 45.0)
+		{
+			It.RemoveCurrent();
+		}
+	}
+	// The same words twice in a row is exactly what makes a station computer grating.
+	if (Line.Priority != EAriaLinePriority::Urgent && RecentLines.Contains(Line.Text))
+	{
+		return;
+	}
+	RecentLines.Add(Line.Text, Now);
+
+	const bool bBusy = IsSpeaking();
+	switch (Line.Priority)
+	{
+	case EAriaLinePriority::Low:
+		if (bBusy)
+		{
+			return; // routine status never waits in line
+		}
+		Queue.Add(MoveTemp(Line));
+		break;
+	case EAriaLinePriority::Normal:
+		Queue.RemoveAll([](const FLine& L) { return L.Priority == EAriaLinePriority::Low; });
+		Queue.Add(MoveTemp(Line));
+		while (Queue.Num() > 3)
+		{
+			Queue.RemoveAt(0); // never let a backlog build: drop the stalest line
+		}
+		break;
+	case EAriaLinePriority::Urgent:
+		Queue.RemoveAll([](const FLine& L) { return L.Priority == EAriaLinePriority::Low; });
+		Queue.Insert(MoveTemp(Line), 0);
+		if (PlayingPriority != EAriaLinePriority::Urgent || bRendering)
+		{
+			// Cut routine speech now; the reply is what the player is waiting for.
+			++RenderSerial;
+			bRendering = false;
+			if (UMarsProceduralSynth* Synth = GetSynth())
+			{
+				Synth->StopSpeech();
+			}
+		}
+		break;
+	}
+	SetComponentTickEnabled(true);
+}
+
+void UAriaVoiceComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (!bRendering && Queue.Num() > 0 && !IsSynthBusy())
+	{
+		StartNext();
+	}
+}
+
+void UAriaVoiceComponent::StartNext()
+{
+	if (Queue.Num() == 0)
+	{
+		return;
+	}
+	// While a crew recording plays, A.R.I.A. waits for it to finish (unless it is urgent).
+	int32 Index = 0;
+	const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
+	if (Story && Story->GetAudioLog().bActive)
+	{
+		Index = Queue.IndexOfByPredicate([](const FLine& L) { return !L.bAria || L.Priority == EAriaLinePriority::Urgent; });
+		if (Index == INDEX_NONE)
+		{
+			return;
+		}
+	}
+	const FLine Line = Queue[Index];
+	Queue.RemoveAt(Index);
+	PlayingPriority = Line.Priority;
+
+	const FMarsUserSettings& S = FMarsUserSettings::Get();
+	if (S.AriaVoiceStyle == 2)
+	{
+		SpeakClassic(Line.Text, Line.bAria ? BasePitchHz : Line.PitchHintHz);
+		return;
+	}
+
+	FMarsSpeechRequest Request;
+	Request.Text = Line.Text;
+	Request.Rate = S.AriaVoiceRate * 2;
+	if (Line.bAria)
+	{
+		// A.R.I.A.: the default feminine profile is rich, warm and confident - lower and fuller in the chest (a
+		// deeper pitch plus a slightly slower playback that lowers the whole vocal tract), a little breathy and
+		// close, relaxed in rhythm, every sentence with its own expressive intonation, mixed as a voice in the
+		// room rather than over a radio. (Pauses and lengthened phrase endings slow her on their own, so the base
+		// rate only drops one step.)
+		Request.bFemale = S.AriaVoiceStyle == 1;
+		Request.PreferredVoice = Request.bFemale ? TEXT("Zira") : TEXT("David");
+		Request.Pitch = Request.bFemale ? -3 : -2;
+		Request.Rate -= 1;
+		Request.bWarm = Request.bFemale;
+		Request.Expressiveness = Request.bFemale ? 1.0f : 0.7f;
+		Request.Depth = Request.bFemale ? 0.6f : 0.2f;
+		Request.Breathiness = Request.bFemale ? 0.5f : 0.0f;
+	}
+	else
+	{
+		// Crew logs: gender and pitch from the recorded voice's register; people on a recorder breathe too.
+		Request.bFemale = Line.PitchHintHz >= 130.0f;
+		Request.PreferredVoice = Request.bFemale ? TEXT("Zira") : TEXT("Mark");
+		const float Centre = Request.bFemale ? 145.0f : 105.0f;
+		Request.Pitch = FMath::Clamp(FMath::RoundToInt((Line.PitchHintHz - Centre) / 5.0f), -6, 6);
+		Request.Expressiveness = 0.6f;
+	}
+	Request.Seed = static_cast<uint32>(FMath::Rand()) * 2654435761u + RenderSerial + 1u;
+
+	bRendering = true;
+	const uint32 Serial = ++RenderSerial;
+	TWeakObjectPtr<UAriaVoiceComponent> WeakThis(this);
+	Async(EAsyncExecution::ThreadPool, [WeakThis, Serial, Request, Line]()
+	{
+		TArray<float> Pcm;
+		int32 Rate = 22050;
+		const bool bOk = MarsSpeech::Render(Request, Pcm, Rate);
+		AsyncTask(ENamedThreads::GameThread, [WeakThis, Serial, Pcm = MoveTemp(Pcm), Rate, Line, bOk]() mutable
+		{
+			if (UAriaVoiceComponent* Self = WeakThis.Get())
+			{
+				Self->OnRendered(Serial, MoveTemp(Pcm), Rate, Line, bOk);
+			}
+		});
+	});
+}
+
+void UAriaVoiceComponent::OnRendered(uint32 Serial, TArray<float>&& Pcm, int32 SampleRate, const FLine& Line, bool bOk)
+{
+	if (Serial != RenderSerial)
+	{
+		return; // cut off (StopAll / urgent line) while it was rendering
+	}
+	bRendering = false;
+	UMarsProceduralSynth* Synth = GetSynth();
+	if (!Synth)
+	{
+		return;
+	}
+	if (bOk && Pcm.Num() > 0)
+	{
+		const float Seconds = Pcm.Num() / static_cast<float>(FMath::Max(SampleRate, 1));
+		PlayingUntil = FPlatformTime::Seconds() + Seconds + 0.4;
+		UE_LOG(LogMarsSurvival, Log, TEXT("A.R.I.A. voice: %.1f s of speech (%s): %s"), Seconds, Line.bAria ? TEXT("A.R.I.A.") : TEXT("log"), *Line.Text.Left(60));
+		// The warm A.R.I.A. profile is in the room with you; the clear male one is a little "on the comm";
+		// the crew logs are old recordings, so more so.
+		const bool bWarm = Line.bAria && FMarsUserSettings::Get().AriaVoiceStyle == 1;
+		Synth->QueueSpeechPCM(MoveTemp(Pcm), SampleRate, bWarm ? 0.0f : (Line.bAria ? 0.22f : 0.6f), bWarm ? 1.0f : 0.0f);
+	}
+	else
+	{
+		SpeakClassic(Line.Text, Line.bAria ? BasePitchHz : Line.PitchHintHz);
+	}
+}
+
+void UAriaVoiceComponent::SpeakClassic(const FString& Text, float PitchHz)
 {
 	UMarsProceduralSynth* Synth = GetSynth();
-	if (!Synth || !bVoiceEnabled)
+	if (!Synth)
 	{
 		return;
 	}
 
-	const FString Clean = Normalise(Text, MaxCharacters);
+	const FString Clean = NormaliseClassic(Text, MaxCharacters);
 	const float Sixteenth = 60.0f / FMath::Max(CadenceBpm, 40.0f) / 4.0f;
 
 	TArray<FMarsPhoneme> Out;
@@ -99,7 +321,7 @@ void UAriaVoiceComponent::Speak(const FString& Text)
 		const float Next = FMath::CeilToFloat(Clock / Sixteenth - 0.001f) * Sixteenth;
 		if (Next - Clock > 0.001f)
 		{
-			Push(Make(EKind::Silence, 500, 1500, 2500, Next - Clock, BasePitchHz));
+			Push(Make(EKind::Silence, 500, 1500, 2500, Next - Clock, PitchHz));
 		}
 	};
 
@@ -110,8 +332,7 @@ void UAriaVoiceComponent::Speak(const FString& Text)
 		FString Word = Words[w];
 		const bool bSentenceEnd = Word.EndsWith(TEXT(".")) || Word.EndsWith(TEXT("!")) || Word.EndsWith(TEXT("?"));
 		const bool bComma = Word.EndsWith(TEXT(",")) || Word.EndsWith(TEXT(";")) || Word.EndsWith(TEXT(":"));
-		// Deadpan: dead flat, then a villainous drop on the last word of a sentence.
-		const float Pitch = BasePitchHz * (bSentenceEnd ? 0.86f : 1.0f) * (w % 4 == 3 ? 0.97f : 1.0f);
+		const float Pitch = PitchHz * (bSentenceEnd ? 0.86f : 1.0f) * (w % 4 == 3 ? 0.97f : 1.0f);
 
 		PadToGrid();
 		for (int32 i = 0; i < Word.Len(); ++i)
@@ -148,13 +369,14 @@ void UAriaVoiceComponent::Speak(const FString& Text)
 		}
 		if (bSentenceEnd)
 		{
-			Push(Make(EKind::Silence, 500, 1500, 2500, Sixteenth * 3.0f, BasePitchHz));
+			Push(Make(EKind::Silence, 500, 1500, 2500, Sixteenth * 3.0f, PitchHz));
 		}
 		else if (bComma)
 		{
-			Push(Make(EKind::Silence, 500, 1500, 2500, Sixteenth * 1.5f, BasePitchHz));
+			Push(Make(EKind::Silence, 500, 1500, 2500, Sixteenth * 1.5f, PitchHz));
 		}
 	}
 
+	PlayingUntil = FPlatformTime::Seconds() + Clock + 1.3; // + the synth's release tail
 	Synth->QueueSpeech(MoveTemp(Out));
 }

@@ -37,4 +37,10 @@ private:
 	void SpawnPOI(AMarsTerrainGenerator* Terrain, const FVector2D& Where, uint8 Kind, const FString& BeaconLabel, FName Tag, FName Event,
 		const FString& LockerName, const TArray<struct FMarsInventorySlot>& Contents, const FString& LogTitle, const FString& LogText, float HazardMsvH, float BioExposure);
 	float Ground(AMarsTerrainGenerator* Terrain, float X, float Y) const;
+	/** Rover job site (+ optional survey beacon for the compass / map). */
+	void SpawnSite(AMarsTerrainGenerator* Terrain, const FVector2D& Where, uint8 Task, const FString& Label, FName Tag, FName Event,
+		uint8 YieldItem, int32 YieldCount, float BioExposure, const FString& Line, bool bBeacon);
+	void SpawnAudioLog(AMarsTerrainGenerator* Terrain, const FVector2D& Where, FName Tag, FName Event, const FString& Title, const FString& Speaker,
+		float Pitch, const TArray<FString>& Lines);
+	void SpawnBeacon(AMarsTerrainGenerator* Terrain, const FVector2D& Where, const FString& Label);
 };

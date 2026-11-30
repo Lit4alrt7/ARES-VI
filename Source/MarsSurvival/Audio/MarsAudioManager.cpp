@@ -1,4 +1,5 @@
 #include "Audio/MarsAudioManager.h"
+#include "MarsSurvival.h"
 
 #include "Audio/MarsProceduralSynth.h"
 #include "Base/MarsBaseModule.h"
@@ -125,7 +126,20 @@ void UMarsAudioManager::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 
 	const float Storm = Env ? Env->GetStormIntensity() : 0.0f;
 	// Mars air is thin (~0.6 kPa): even storm wind is faint; inside the helmet it is a low rumble.
-	Synth->SetWind(Module ? 0.0f : (0.03f + Storm * 0.3f) * (bHelmet ? 0.7f : 1.0f) * Duck);
+	// In the rover cab the dust wind is a muffled hiss on the hull.
+	DrillTimeout -= DeltaTime;
+	if (DrillTimeout <= 0.0f)
+	{
+		Synth->SetDrill(0.0f, 0.0f, 0.0f);
+	}
+	VehicleTimeout -= DeltaTime;
+	if (VehicleTimeout <= 0.0f)
+	{
+		Synth->SetRover(0.0f, 0.0f, 0.0f, 0.0f);
+		bVehicleCab = false;
+	}
+	const float CabDamp = VehicleTimeout > 0.0f ? (bVehicleCab ? 0.25f : 0.8f) : 1.0f;
+	Synth->SetWind(Module ? 0.0f : (0.03f + Storm * 0.3f) * (bHelmet ? 0.7f : 1.0f) * Duck * CabDamp);
 
 	// Critical state: suit O2 under 15 %, deep hypoxia, or the Stage 4 countdown -> muffle the world.
 	float Critical = FMath::Clamp((Hypoxia - 0.45f) / 0.4f, 0.0f, 1.0f);
@@ -138,7 +152,7 @@ void UMarsAudioManager::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 		Critical = FMath::Max(Critical, 0.6f);
 	}
 	CriticalFactor = Bio->IsDead() ? 0.0f : Critical;
-	Synth->SetMuffle(CriticalFactor * 0.9f);
+	Synth->SetMuffle(FMath::Max(CriticalFactor * 0.9f, bHelmet ? 0.22f : 0.0f));
 	if (CriticalFactor > 0.0f)
 	{
 		Synth->SetHeartbeat(Bio->HeartRateBpm, FMath::Max(HeartGain, 0.35f + 0.5f * CriticalFactor));
@@ -171,7 +185,15 @@ void UMarsAudioManager::PlayDryFire() { if (Synth) { Synth->Trigger(EMarsSynthEv
 void UMarsAudioManager::PlayRatchet() { if (Synth) { Synth->Trigger(EMarsSynthEvent::Ratchet, 0.5f, 0.25f); } }
 void UMarsAudioManager::PlaySealantHiss() { if (Synth) { Synth->Trigger(EMarsSynthEvent::SealantHiss, 0.4f, 0.2f); } }
 void UMarsAudioManager::PlayUIBeep(float Pitch) { if (Synth) { Synth->Trigger(EMarsSynthEvent::UIBeep, 0.5f, 0.0f, Pitch); } }
-void UMarsAudioManager::PlayFootstep(float Gain) { if (Synth) { Synth->Trigger(EMarsSynthEvent::Footstep, 0.25f * Gain, FMath::FRandRange(-0.1f, 0.1f)); } }
+void UMarsAudioManager::PlayFootstep(float Gain, int32 Surface)
+{
+	if (Synth)
+	{
+		// Left foot, right foot: a slight alternating offset in the stereo image, plus a little scatter.
+		bLeftFoot = !bLeftFoot;
+		Synth->Trigger(EMarsSynthEvent::Footstep, 0.25f * Gain, (bLeftFoot ? -0.07f : 0.07f) + FMath::FRandRange(-0.03f, 0.03f), Surface > 0 ? 1.0f : 0.0f);
+	}
+}
 
 void UMarsAudioManager::PlayBulletImpact(FVector Location, bool bMetal)
 {
@@ -369,4 +391,44 @@ void UMarsAudioManager::PlayCherenkovZap(float Strength)
 		Synth->Trigger(EMarsSynthEvent::CherenkovZap, 0.25f + 0.4f * Strength, FMath::FRandRange(-0.8f, 0.8f));
 	}
 	SpikeTinnitus(0.01f * Strength);
+}
+
+void UMarsAudioManager::PlayWetClicks(FVector Location) { if (Synth) { Synth->Trigger(EMarsSynthEvent::WetClicks, 0.7f * FMath::Max(DistanceGain(Location, 1800.0f), 0.25f), PanFor(Location)); } }
+void UMarsAudioManager::PlayHelmetRasp() { if (Synth) { Synth->Trigger(EMarsSynthEvent::HelmetRasp, 0.5f, 0.0f); } SpikeTinnitus(0.02f); }
+void UMarsAudioManager::PlayDreadDrone() { if (Synth) { Synth->Trigger(EMarsSynthEvent::DreadDrone, 0.9f, 0.0f); } }
+void UMarsAudioManager::PlayDoorSlide(FVector Location) { if (Synth) { Synth->Trigger(EMarsSynthEvent::DoorSlide, 0.6f * DistanceGain(Location, 900.0f), PanFor(Location)); } }
+void UMarsAudioManager::PlayBreachWhistle(FVector Location, float Strength)
+{
+	if (Synth)
+	{
+		Synth->Trigger(EMarsSynthEvent::BreachWhistle, 0.75f * FMath::Max(DistanceGain(Location, 1600.0f), 0.08f), PanFor(Location), FMath::Clamp(Strength, 0.0f, 1.0f));
+	}
+}
+void UMarsAudioManager::PlayBreachAlarm() { if (Synth) { Synth->Trigger(EMarsSynthEvent::BreachAlarm, 0.8f, 0.0f); } }
+void UMarsAudioManager::PlayHydraulicSqueak(float Gain) { if (Synth) { Synth->Trigger(EMarsSynthEvent::HydraulicSqueak, 0.45f * Gain, FMath::FRandRange(-0.4f, 0.4f)); } }
+void UMarsAudioManager::PlayDrillGrind() { if (Synth) { Synth->Trigger(EMarsSynthEvent::DrillGrind, 0.7f, 0.3f); } }
+
+void UMarsAudioManager::SetVehicleAudio(float Gain, float Rpm01, float ClanksPerSecond, bool bInCab)
+{
+	VehicleTimeout = 0.3f;
+	bVehicleCab = bInCab;
+	if (Synth)
+	{
+		Synth->SetRover(Gain, Rpm01, ClanksPerSecond, bInCab ? 1.0f : 0.0f);
+	}
+}
+
+void UMarsAudioManager::PlayDoorSlam(FVector Location) { if (Synth) { Synth->Trigger(EMarsSynthEvent::DoorSlam, 0.9f * FMath::Max(DistanceGain(Location, 1500.0f), 0.2f), PanFor(Location)); } }
+
+void UMarsAudioManager::SetDrillAudio(float Spin01, float Load01, bool bInCab)
+{
+	if (DrillTimeout <= 0.0f && Spin01 > 0.0f)
+	{
+		UE_LOG(LogMarsSurvival, Log, TEXT("Drill audio: spinning up (load %.2f)"), Load01);
+	}
+	DrillTimeout = 0.3f;
+	if (Synth)
+	{
+		Synth->SetDrill(FMath::Clamp(Spin01, 0.0f, 1.0f), FMath::Clamp(Load01, 0.0f, 1.0f), bInCab ? 1.0f : 0.0f);
+	}
 }

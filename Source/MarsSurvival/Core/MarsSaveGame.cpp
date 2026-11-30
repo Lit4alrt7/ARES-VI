@@ -5,10 +5,10 @@
 #include "Base/MarsBaseModule.h"
 #include "Core/MarsGameMode.h"
 #include "Core/MarsNarrativeDirector.h"
-#include "Core/MarsMissionDirector.h"
-#include "Vehicles/MarsReconShuttle.h"
+#include "Vehicles/MarsTrackedRover.h"
 #include "Player/PlayerFatigueComponent.h"
 #include "World/MarsEnvironmentSubsystem.h"
+#include "World/MarsCargoCrate.h"
 #include "Items/MarsInventoryComponent.h"
 #include "Items/MarsPickup.h"
 #include "Player/EVASuitComponent.h"
@@ -113,10 +113,10 @@ bool UMarsSaveGame::SaveWorld(UWorld* World, const FString& Slot, const FString&
 {
 	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
 	AMarsCharacter* Player = PC ? Cast<AMarsCharacter>(PC->GetPawn()) : nullptr;
-	AMarsReconShuttle* FlyingShuttle = PC ? Cast<AMarsReconShuttle>(PC->GetPawn()) : nullptr;
-	if (!Player && FlyingShuttle)
+	AMarsTrackedRover* DrivenRover = PC ? Cast<AMarsTrackedRover>(PC->GetPawn()) : nullptr;
+	if (!Player && DrivenRover)
 	{
-		Player = FlyingShuttle->GetPilot(); // mission return checkpoint from the cockpit
+		Player = DrivenRover->GetDriver(); // checkpoint from the cab
 	}
 	if (!Player || Player->IsDead())
 	{
@@ -127,10 +127,11 @@ bool UMarsSaveGame::SaveWorld(UWorld* World, const FString& Slot, const FString&
 	Save->Label = InLabel;
 	Save->Timestamp = FDateTime::Now();
 	Save->PlayerTransform = Player->GetActorTransform();
-	if (FlyingShuttle)
+	if (DrivenRover)
 	{
-		// Restore on the pad next to the docked shuttle rather than mid-air.
-		Save->PlayerTransform = FTransform(FRotator::ZeroRotator, FlyingShuttle->DockLocation + FVector(0.0, 600.0, 120.0));
+		// Restore standing beside the rover rather than inside its hull.
+		const FVector Side = -FRotationMatrix(DrivenRover->GetActorRotation()).GetUnitAxis(EAxis::Y);
+		Save->PlayerTransform = FTransform(FRotator::ZeroRotator, DrivenRover->GetActorLocation() + Side * 360.0f + FVector(0.0, 0.0, 20.0));
 	}
 	Save->ControlRotation = PC->GetControlRotation();
 	Save->LocationName = Player->GetCurrentModule() ? Player->GetCurrentModule()->GetModuleName() : TEXT("SURFACE");
@@ -152,26 +153,55 @@ bool UMarsSaveGame::SaveWorld(UWorld* World, const FString& Slot, const FString&
 		Save->Sol = Env->GetSolNumber();
 		Save->SolHours = Env->GetLocalSolarTimeHours();
 	}
-	if (const UMarsMissionDirector* Ops = UMarsMissionDirector::Get(World))
-	{
-		Save->MissionsCompleted = Ops->GetCompletedMask();
-	}
 	if (const UMarsStationSubsystem* Grid = World->GetSubsystem<UMarsStationSubsystem>())
 	{
 		Save->bEmShield = Grid->IsEmShieldUp();
 	}
-	for (TActorIterator<AMarsReconShuttle> It(World); It; ++It)
+	for (TActorIterator<AMarsTrackedRover> It(World); It; ++It)
 	{
-		Save->bHasShuttle = true;
-		Save->ShuttleTransform = FlyingShuttle == *It ? FTransform(It->GetActorRotation(), It->DockLocation + FVector(0.0, 0.0, 320.0)) : It->GetActorTransform();
-		Save->ShuttleBatteryWh = It->BatteryWh;
-		Save->ShuttleO2Liters = It->O2ReserveLiters;
+		Save->bHasRover = true;
+		Save->RoverTransform = It->GetActorTransform();
+		Save->RoverBatteryWh = It->BatteryWh;
+		Save->RoverO2Liters = It->O2ReserveLiters;
+		Save->RoverCargo = It->Cargo;
+		Save->RoverWear = It->GetWearArray();
+		// Samples in your arms or set down on a floor go back into the rover's cargo bay in the save, so a
+		// core can never be lost to a reload (they come out of the hatch again, raw).
+		auto Restow = [&Save](EMarsItemType Type)
+		{
+			for (FMarsInventorySlot& S : Save->RoverCargo)
+			{
+				if (S.ItemType == Type)
+				{
+					++S.Count;
+					return;
+				}
+			}
+			FMarsInventorySlot Slot;
+			Slot.ItemType = Type;
+			Slot.Count = 1;
+			Save->RoverCargo.Add(Slot);
+		};
+		if (Player->IsCarrying())
+		{
+			Restow(Player->GetCarriedItem());
+		}
+		for (TActorIterator<AMarsCargoCrate> Crate(World); Crate; ++Crate)
+		{
+			if (!Crate->bHeldView)
+			{
+				Restow(Crate->ItemType);
+			}
+		}
 		break;
 	}
 	if (const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(World))
 	{
+		Save->bFreeRoam = Story->IsFreeRoam();
 		Save->StoryStep = Story->GetStepIndex();
+		Save->StoryVersion = UMarsNarrativeDirector::StoryVersion;
 		Save->StoryLogs = Story->GetLogTitles();
+		Save->StoryEvents = Story->GetFiredEvents().Array();
 	}
 
 	auto Add = [Save](UObject* Obj, const FString& Key, const UClass* StopAt)
@@ -273,25 +303,31 @@ void UMarsSaveGame::ApplyToWorld(UWorld* World) const
 	}
 	if (UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(World))
 	{
-		Story->SetStepIndex(StoryStep);
+		Story->SetStepIndex(StoryVersion >= UMarsNarrativeDirector::StoryVersion ? StoryStep : Story->MigrateLegacyStep(StoryStep));
 		Story->SetLogs(StoryLogs);
+		Story->SetFiredEvents(StoryEvents);
 	}
 	if (UMarsStationSubsystem* Grid = World->GetSubsystem<UMarsStationSubsystem>())
 	{
 		Grid->SetPowerRoute(PowerRoute);
 		Grid->SetEmShield(bEmShield);
 	}
-	if (UMarsMissionDirector* Ops = UMarsMissionDirector::Get(World))
+	if (bFreeRoam)
 	{
-		Ops->SetCompletedMask(MissionsCompleted);
-	}
-	if (bHasShuttle)
-	{
-		for (TActorIterator<AMarsReconShuttle> It(World); It; ++It)
+		if (UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(World))
 		{
-			It->SetActorTransform(ShuttleTransform, false, nullptr, ETeleportType::TeleportPhysics);
-			It->BatteryWh = ShuttleBatteryWh;
-			It->O2ReserveLiters = ShuttleO2Liters;
+			Story->StartFreeRoam();
+		}
+	}
+	if (bHasRover)
+	{
+		for (TActorIterator<AMarsTrackedRover> It(World); It; ++It)
+		{
+			It->PlaceRover(RoverTransform);
+			It->BatteryWh = RoverBatteryWh;
+			It->O2ReserveLiters = RoverO2Liters;
+			It->Cargo = RoverCargo;
+			It->SetWearArray(RoverWear);
 			break;
 		}
 	}

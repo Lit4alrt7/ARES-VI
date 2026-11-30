@@ -20,10 +20,9 @@
 #include "EngineUtils.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Core/MarsNarrativeDirector.h"
-#include "Vehicles/MarsReconShuttle.h"
+#include "Vehicles/MarsTrackedRover.h"
 #include "World/MarsEnvironmentSubsystem.h"
 #include "World/MarsSolarStormManager.h"
-#include "Core/MarsMissionDirector.h"
 #include "Rendering/DrawElements.h"
 
 void UMarsPlayerHUD::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -36,15 +35,12 @@ int32 UMarsPlayerHUD::NativePaint(const FPaintArgs& Args, const FGeometry& Geo, 
 	FSlateWindowElementList& Out, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
 {
 	const AMarsCharacter* C = Cast<AMarsCharacter>(GetOwningPlayerPawn());
-	if (const AMarsReconShuttle* Shuttle = Cast<AMarsReconShuttle>(GetOwningPlayerPawn()))
+	if (const AMarsTrackedRover* Rover = Cast<AMarsTrackedRover>(GetOwningPlayerPawn()))
 	{
-		if (!bMinimal)
-		{
-			PaintCockpit(Out, LayerId, Geo, Shuttle);
-		}
-		PaintObjective(Out, LayerId, Geo);
-		PaintWaypoint(Out, LayerId, Geo);
-		PaintOrbitOps(Out, LayerId + 2, Geo, Shuttle);
+		PaintCockpit(Out, LayerId, Geo, Rover);
+		PaintObjective(Out, LayerId + 3, Geo);
+		PaintDestinations(Out, LayerId, Geo);
+		PaintWaypoint(Out, LayerId + 3, Geo);
 	}
 	if (C)
 	{
@@ -75,12 +71,13 @@ int32 UMarsPlayerHUD::NativePaint(const FPaintArgs& Args, const FGeometry& Geo, 
 		PaintDiagnostic(Out, LayerId + 6, Geo, C);
 	}
 	PaintSleep(Out, LayerId + 9, Geo, C);
-	if (const UMarsMissionDirector* Ops = UMarsMissionDirector::Get(this); Ops && Ops->GetTransitionFade() > 0.0f)
-	{
-		MarsUI::Box(Out, LayerId + 9, Geo, FVector2D::ZeroVector, Geo.GetLocalSize(), FLinearColor(0, 0, 0, Ops->GetTransitionFade()));
-	}
+	PaintAudioLog(Out, LayerId + 8, Geo);
 	PaintMissionEnd(Out, LayerId + 10, Geo);
-	return LayerId + 20;
+	if (bMapOpen)
+	{
+		PaintMap(Out, LayerId + 12, Geo);
+	}
+	return LayerId + 24;
 }
 
 // ----------------------------------------------------------------------------
@@ -604,9 +601,15 @@ void UMarsPlayerHUD::PaintAria(FSlateWindowElementList& Out, int32 Layer, const 
 	{
 		return;
 	}
+	if (Aria->IsTerminalOpen())
+	{
+		return; // the conversation panel already shows it
+	}
 	const FAriaMessage& Last = Log.Last();
 	const float Age = World->GetTimeSeconds() - Last.WorldTime;
-	const float Alpha = FMath::Clamp(1.0f - (Age - 14.0f) / 3.0f, 0.0f, 1.0f);
+	// Stay up as long as it takes to say it (clear speech runs about 13 characters a second).
+	const float Hold = FMath::Max(10.0f, Last.Text.Len() / 13.0f + 3.0f);
+	const float Alpha = FMath::Clamp(1.0f - (Age - Hold) / 3.0f, 0.0f, 1.0f);
 	if (Alpha <= 0.0f && !Aria->IsAwaitingResponse())
 	{
 		return;
@@ -633,7 +636,8 @@ void UMarsPlayerHUD::PaintAria(FSlateWindowElementList& Out, int32 Layer, const 
 		Lines.Add(Line);
 	}
 
-	float Y = 70.0f;
+	// In the cockpit the compass strip and its stacked beacon labels own the top of the screen.
+	float Y = Cast<AMarsTrackedRover>(GetOwningPlayerPawn()) ? 118.0f : 70.0f;
 	const FLinearColor Col = MarsUI::Cyan * FLinearColor(1, 1, 1, Aria->IsAwaitingResponse() ? 1.0f : Alpha);
 	MarsUI::TextCentered(Out, Layer, Geo, Aria->IsAwaitingResponse() ? TEXT("A.R.I.A.  [ UPLINK - PROCESSING TELEMETRY ]") : (Last.bOffline ? TEXT("A.R.I.A.  [ LOCAL ]") : TEXT("A.R.I.A.  [ UPLINK ]")),
 		FVector2D(Size.X * 0.5f, Y), MarsUI::Mono(9, 220), Col);
@@ -844,21 +848,50 @@ void UMarsPlayerHUD::PaintObjective(FSlateWindowElementList& Out, int32 Layer, c
 	{
 		MarsUI::Text(Out, Layer, Geo, TEXT("WAYPOINTS OFF  (N)"), Pos + FVector2D(0, 64), MarsUI::Mono(7, 160), MarsUI::AmberDim);
 	}
+	// Sol 1 free time: the optional crew routine checklist.
+	if (Story->IsDowntimeStep())
+	{
+		FVector2D R = Pos + FVector2D(0, 80);
+		MarsUI::Box(Out, Layer, Geo, R - FVector2D(10, 6), FVector2D(392, 18 + 17 * 4 + 8), FLinearColor(0, 0, 0, 0.45f));
+		MarsUI::Text(Out, Layer, Geo, FString::Printf(TEXT("SOL ROUTINE  (optional)  %d / 4"), Story->GetRoutineDoneCount()), R, MarsUI::Mono(8, 200), MarsUI::Cyan);
+		R.Y += 18.0f;
+		for (const FMarsRoutineItem& Item : Story->GetRoutine())
+		{
+			MarsUI::Text(Out, Layer, Geo, FString::Printf(TEXT("%s  %s"), Item.bDone ? TEXT("[x]") : TEXT("[ ]"), *Item.Label), R, MarsUI::Mono(8, 40),
+				Item.bDone ? MarsUI::Phosphor * 0.8f : MarsUI::Amber);
+			R.Y += 17.0f;
+		}
+	}
 }
 
 void UMarsPlayerHUD::PaintWaypoint(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo) const
 {
 	const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
 	APlayerController* PC = GetOwningPlayer();
-	const UMarsMissionDirector* Ops = UMarsMissionDirector::Get(this);
-	const bool bOrbit = Ops && Ops->IsInOrbit();
-	const AActor* Target = bOrbit ? Ops->GetObjectiveTarget() : (Story ? Story->GetObjectiveTarget() : nullptr);
-	if (!Story || (!Story->AreWaypointsEnabled() && !bOrbit) || !Target || !PC || !PC->PlayerCameraManager)
+	const AActor* Target = Story ? Story->GetObjectiveTarget() : nullptr;
+	if (!Story || !Story->AreWaypointsEnabled() || !Target || !PC || !PC->PlayerCameraManager || Target == GetOwningPlayerPawn())
 	{
 		return;
 	}
+	FVector GoalBase = Target->GetActorLocation();
+	// Driving back for an objective inside the station: steer to the HOME / vehicle bay beacon.
+	if (Cast<AMarsTrackedRover>(GetOwningPlayerPawn()))
+	{
+		const UMarsStationSubsystem* Station = GetWorld()->GetSubsystem<UMarsStationSubsystem>();
+		if (Station && Station->FindModuleContainingPoint(GoalBase + FVector(0, 0, 50.0f)))
+		{
+			for (TActorIterator<ASurfaceBeacon> It(GetWorld()); It; ++It)
+			{
+				if (It->BeaconLabel == TEXT("HOME"))
+				{
+					GoalBase = It->GetActorLocation();
+					break;
+				}
+			}
+		}
+	}
 	const FVector Size = FVector(Geo.GetLocalSize().X, Geo.GetLocalSize().Y, 0.0f);
-	const FVector Goal = Target->GetActorLocation() + FVector(0.0f, 0.0f, 140.0f);
+	const FVector Goal = GoalBase + FVector(0.0f, 0.0f, 140.0f);
 	const FVector CamLoc = PC->PlayerCameraManager->GetCameraLocation();
 	const FVector CamFwd = PC->PlayerCameraManager->GetCameraRotation().Vector();
 	const float Dist = FVector::Dist(CamLoc, Goal) / 100.0f;
@@ -902,6 +935,15 @@ void UMarsPlayerHUD::PaintWaypoint(FSlateWindowElementList& Out, int32 Layer, co
 		FSlateDrawElement::MakeLines(Out, Layer, Geo.ToPaintGeometry(), Arrow, ESlateDrawEffect::None, Col, true, 2.0f);
 	}
 	MarsUI::TextCentered(Out, Layer, Geo, Dist >= 1000.0f ? FString::Printf(TEXT("%.1f km"), Dist / 1000.0f) : FString::Printf(TEXT("%.0f m"), Dist), P + FVector2D(0, 14), MarsUI::Mono(8, 120), Col);
+	// Height difference to the objective (flying).
+	if (!Cast<AMarsCharacter>(GetOwningPlayerPawn()))
+	{
+		const float Dz = (Goal.Z - CamLoc.Z) / 100.0f;
+		if (FMath::Abs(Dz) > 15.0f)
+		{
+			MarsUI::TextCentered(Out, Layer, Geo, FString::Printf(TEXT("%s %.0f m"), Dz > 0.0f ? TEXT("CLIMB") : TEXT("DESCEND"), FMath::Abs(Dz)), P + FVector2D(0, 28), MarsUI::Mono(7, 120), MarsUI::Amber);
+		}
+	}
 }
 
 void UMarsPlayerHUD::PaintSleep(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const AMarsCharacter* C) const
@@ -922,11 +964,15 @@ void UMarsPlayerHUD::PaintSleep(FSlateWindowElementList& Out, int32 Layer, const
 	}
 }
 
-void UMarsPlayerHUD::PaintCockpit(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const AMarsReconShuttle* S) const
+void UMarsPlayerHUD::PaintCockpit(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const AMarsTrackedRover* S) const
 {
 	using namespace MarsUI;
 	const FVector2D Size = Geo.GetLocalSize();
 	const float Yaw = FRotator::NormalizeAxis(S->GetActorRotation().Yaw);
+	const bool bCab = S->IsCockpitView();
+
+	// ---- Cab interior frame: windshield pillars + dash top (only in the cockpit view) ----
+	(void)bCab; // the cab itself is modelled in 3D (windshield, pillars, dash)
 
 	// ---- Compass strip with objective + beacon bearings ----
 	{
@@ -950,13 +996,21 @@ void UMarsPlayerHUD::PaintCockpit(FSlateWindowElementList& Out, int32 Layer, con
 				TextCentered(Out, Layer + 1, Geo, Names[D360 / 45], FVector2D(X, Y0 + 15.0f), Mono(7, 120), Cyan);
 			}
 		}
+		TArray<float> UsedLabelX; // stack labels that would overlap
 		auto Mark = [&](const FVector& Where, const FString& Label, const FLinearColor& Col)
 		{
 			const FVector D = Where - S->GetActorLocation();
 			const float Rel = FRotator::NormalizeAxis(D.Rotation().Yaw - Yaw);
 			const float X = Size.X * 0.5f + FMath::Clamp(Rel, -60.0f, 60.0f) / 60.0f * W * 0.5f;
 			Box(Out, Layer + 2, Geo, FVector2D(X - 4.0f, Y0 - 8.0f), FVector2D(8.0f, 8.0f), Col);
-			TextCentered(Out, Layer + 2, Geo, FString::Printf(TEXT("%s %.1fkm"), *Label, D.Size2D() / 100000.0f), FVector2D(X, Y0 + 34.0f), Mono(7, 100), Col);
+			if (FMath::Abs(Rel) > 60.0f && Label != TEXT("OBJ"))
+			{
+				return; // off the strip: just the edge tick (labels only for what is ahead)
+			}
+			int32 Row = 0;
+			for (const float UX : UsedLabelX) { if (FMath::Abs(UX - X) < 80.0f) { ++Row; } }
+			UsedLabelX.Add(X);
+			TextCentered(Out, Layer + 2, Geo, FString::Printf(TEXT("%s %.1fkm"), *Label, D.Size2D() / 100000.0f), FVector2D(X, Y0 + 34.0f + Row * 10.0f), Mono(7, 100), Col);
 		};
 		for (TActorIterator<ASurfaceBeacon> It(GetWorld()); It; ++It)
 		{
@@ -975,51 +1029,110 @@ void UMarsPlayerHUD::PaintCockpit(FSlateWindowElementList& Out, int32 Layer, con
 		Box(Out, Layer + 2, Geo, FVector2D(Size.X * 0.5f - 1.0f, Y0 - 2.0f), FVector2D(2.0f, 34.0f), Amber);
 	}
 
-	// ---- Instrument cluster ----
-	const FVector2D PanelSize(700.0f, 132.0f);
-	const FVector2D P0(Size.X * 0.5f - PanelSize.X * 0.5f, Size.Y - PanelSize.Y - 34.0f);
-	Box(Out, Layer, Geo, P0, PanelSize, FLinearColor(0.01f, 0.015f, 0.02f, 0.78f));
-	Frame(Out, Layer + 1, Geo, P0, PanelSize, Cyan * FLinearColor(1, 1, 1, 0.6f), 2.0f);
-	Text(Out, Layer + 1, Geo, TEXT("RS-2 RECON  //  VTOL"), P0 + FVector2D(14, 8), Mono(8, 200), Cyan * 0.8f);
-
-	// Altimeter + vertical speed.
-	const float Alt = S->GetAltitudeMeters();
-	const float Vs = S->GetVerticalSpeedMs();
-	Text(Out, Layer + 1, Geo, TEXT("ALT"), P0 + FVector2D(18, 30), Mono(8, 200), AmberDim * 1.6f);
-	Text(Out, Layer + 1, Geo, FString::Printf(TEXT("%5.0f m"), Alt), P0 + FVector2D(18, 44), Mono(20, 60), Alt < 15.0f && !S->IsLanded() ? Amber : Phosphor);
-	Text(Out, Layer + 1, Geo, FString::Printf(TEXT("V/S %+5.1f m/s %s"), Vs, Vs > 0.3f ? TEXT("^") : Vs < -0.3f ? TEXT("v") : TEXT("-")), P0 + FVector2D(18, 78),
-		Mono(9, 100), Vs < -6.0f ? Alarm : Phosphor);
-	// Speed + throttle.
-	Text(Out, Layer + 1, Geo, TEXT("SPEED"), P0 + FVector2D(210, 30), Mono(8, 200), AmberDim * 1.6f);
-	Text(Out, Layer + 1, Geo, FString::Printf(TEXT("%4.0f m/s"), S->GetSpeedMs()), P0 + FVector2D(210, 44), Mono(20, 60), Phosphor);
-	Text(Out, Layer + 1, Geo, TEXT("THRUST"), P0 + FVector2D(210, 82), Mono(7, 160), AmberDim * 1.6f);
-	for (int32 i = 0; i < 16; ++i)
+	if (bMinimal)
 	{
-		const bool bLit = i < FMath::RoundToInt(S->GetThrottle01() * 16.0f);
-		Box(Out, Layer + 1, Geo, P0 + FVector2D(270.0f + i * 8.0f, 82.0f), FVector2D(6.0f, 10.0f), bLit ? (i > 12 ? Amber : Cyan) : Cyan * FLinearColor(1, 1, 1, 0.12f));
+		return;
 	}
-	// Power / O2 / gear.
+
+	// ---- Dashboard ----
+	const FVector2D PanelSize(760.0f, 140.0f);
+	const FVector2D P0(Size.X * 0.5f - PanelSize.X * 0.5f, Size.Y - PanelSize.Y - 28.0f);
+	Box(Out, Layer, Geo, P0, PanelSize, FLinearColor(0.01f, 0.015f, 0.02f, 0.82f));
+	Frame(Out, Layer + 1, Geo, P0, PanelSize, Cyan * FLinearColor(1, 1, 1, 0.6f), 2.0f);
+	Text(Out, Layer + 1, Geo, FString::Printf(TEXT("RV-1 MULE  //  TRACKED ROVER  //  %s GEAR"), S->IsHighGear() ? TEXT("HIGH") : TEXT("LOW")), P0 + FVector2D(14, 8), Mono(8, 200), Cyan * 0.8f);
+
+	// Speed + per-track bars (differential steering made visible).
+	Text(Out, Layer + 1, Geo, TEXT("SPEED"), P0 + FVector2D(18, 30), Mono(8, 200), AmberDim * 1.6f);
+	Text(Out, Layer + 1, Geo, FString::Printf(TEXT("%4.1f km/h"), S->GetSpeedKmh()), P0 + FVector2D(18, 44), Mono(20, 60), Phosphor);
+	auto TrackBar = [&](const TCHAR* Label, float V, float X)
+	{
+		Text(Out, Layer + 1, Geo, Label, P0 + FVector2D(X, 82), Mono(7, 140), AmberDim * 1.6f);
+		const FVector2D B = P0 + FVector2D(X + 12.0f, 96.0f);
+		Box(Out, Layer + 1, Geo, B, FVector2D(10.0f, 34.0f), Cyan * FLinearColor(1, 1, 1, 0.12f));
+		const float H = FMath::Abs(V) * 17.0f;
+		Box(Out, Layer + 1, Geo, V >= 0.0f ? B + FVector2D(0, 17.0f - H) : B + FVector2D(0, 17.0f), FVector2D(10.0f, FMath::Max(H, 1.0f)), V >= 0.0f ? Phosphor : Amber);
+	};
+	TrackBar(TEXT("L"), S->GetLeftTrack01(), 18.0f);
+	TrackBar(TEXT("R"), S->GetRightTrack01(), 52.0f);
+	Text(Out, Layer + 1, Geo, TEXT("TRACKS"), P0 + FVector2D(90, 108), Mono(7, 140), AmberDim * 1.4f);
+
+	// Inclinometer: pitch + roll gauges with a rover silhouette.
+	{
+		const FVector2D C = P0 + FVector2D(250.0f, 82.0f);
+		const float Pitch = S->GetPitchDeg(), Roll = S->GetRollDeg();
+		const FLinearColor Col = FMath::Abs(Pitch) > 25.0f || FMath::Abs(Roll) > 22.0f ? StatusColor(2, Time) : (FMath::Abs(Pitch) > 15.0f || FMath::Abs(Roll) > 12.0f ? Amber : Phosphor);
+		Text(Out, Layer + 1, Geo, TEXT("INCLINOMETER"), P0 + FVector2D(190, 30), Mono(7, 140), AmberDim * 1.6f);
+		for (int32 g = 0; g < 2; ++g)
+		{
+			const FVector2D Gc = C + FVector2D(g == 0 ? -34.0f : 34.0f, 4.0f);
+			TArray<FVector2f> Ring;
+			for (int32 i = 0; i <= 24; ++i)
+			{
+				const float A = i / 24.0f * 2.0f * PI;
+				Ring.Add(FVector2f(Gc + FVector2D(FMath::Cos(A), FMath::Sin(A)) * 26.0f));
+			}
+			FSlateDrawElement::MakeLines(Out, Layer + 1, Geo.ToPaintGeometry(), Ring, ESlateDrawEffect::None, Cyan * FLinearColor(1, 1, 1, 0.35f), true, 1.0f);
+			const float A = FMath::DegreesToRadians(g == 0 ? -Pitch : Roll);
+			const FVector2D Dir(FMath::Cos(A), FMath::Sin(A));
+			TArray<FVector2f> Body = { FVector2f(Gc - Dir * 20.0f), FVector2f(Gc + Dir * 20.0f) };
+			FSlateDrawElement::MakeLines(Out, Layer + 2, Geo.ToPaintGeometry(), Body, ESlateDrawEffect::None, Col, true, 5.0f);
+			TextCentered(Out, Layer + 2, Geo, FString::Printf(TEXT("%s %+.0f"), g == 0 ? TEXT("P") : TEXT("R"), g == 0 ? Pitch : Roll), Gc + FVector2D(0, 30), Mono(7, 100), Col);
+		}
+	}
+
+	// Power / O2 / sample store.
 	auto Bar = [&](const FString& L, float V, float Y)
 	{
 		const int32 Status = V < 0.15f ? 2 : V < 0.3f ? 1 : 0;
-		Text(Out, Layer + 1, Geo, L, P0 + FVector2D(430, Y), Mono(8, 160), AmberDim * 1.6f);
-		for (int32 i = 0; i < 18; ++i)
+		Text(Out, Layer + 1, Geo, L, P0 + FVector2D(340, Y), Mono(8, 160), AmberDim * 1.6f);
+		for (int32 i = 0; i < 16; ++i)
 		{
-			Box(Out, Layer + 1, Geo, P0 + FVector2D(510.0f + i * 9.0f, Y + 1.0f), FVector2D(7.0f, 9.0f), i < FMath::CeilToInt(V * 18.0f) ? StatusColor(Status, Time) : Phosphor * FLinearColor(1, 1, 1, 0.1f));
+			Box(Out, Layer + 1, Geo, P0 + FVector2D(420.0f + i * 9.0f, Y + 1.0f), FVector2D(7.0f, 9.0f), i < FMath::CeilToInt(V * 16.0f) ? StatusColor(Status, Time) : Phosphor * FLinearColor(1, 1, 1, 0.1f));
 		}
 	};
 	Bar(TEXT("BATTERY"), S->GetBattery01(), 30.0f);
-	Bar(TEXT("O2 RES"), S->GetO2Reserve01(), 48.0f);
-	if (const AMarsCharacter* Pilot = S->GetPilot())
+	Bar(TEXT("CABIN O2"), S->GetO2Reserve01(), 48.0f);
+	if (const AMarsCharacter* D = S->GetDriver())
 	{
-		if (const UEVASuitComponent* Suit = Pilot->GetSuit())
+		if (const UEVASuitComponent* Suit = D->GetSuit())
 		{
 			Bar(TEXT("SUIT O2"), Suit->GetO2Fraction01(), 66.0f);
 		}
 	}
-	Text(Out, Layer + 1, Geo, S->IsGearDown() ? TEXT("GEAR  DOWN") : TEXT("GEAR  UP"), P0 + FVector2D(430, 88), Mono(10, 160), S->IsGearDown() ? Phosphor : Amber);
-	Text(Out, Layer + 1, Geo, S->IsDocked() ? TEXT("DOCKED / CHARGING") : S->IsLanded() ? TEXT("LANDED") : TEXT("AIRBORNE"), P0 + FVector2D(560, 88), Mono(8, 160), Cyan);
-	Text(Out, Layer + 1, Geo, TEXT("W/S THRUST  A/D TURN  MOUSE FREE-LOOK 360  SPACE/C UP/DOWN  SHIFT BOOST  L GEAR  E EXIT"), P0 + FVector2D(14, PanelSize.Y - 18.0f), Mono(7, 100), AmberDim * 1.5f);
+	Bar(TEXT("MOTOR"), S->GetMotorLoad01(), 84.0f);
+
+	{
+		const FVector2D SP = P0 + FVector2D(590.0f, 30.0f);
+		Text(Out, Layer + 1, Geo, FString::Printf(TEXT("SAMPLE STORE  %d"), S->GetCargoCount()), SP, Mono(7, 140), AmberDim * 1.6f);
+		float Y = 14.0f;
+		for (const FMarsInventorySlot& CargoSlot : S->GetCargo())
+		{
+			if (CargoSlot.Count > 0 && Y < 70.0f)
+			{
+				Text(Out, Layer + 1, Geo, FString::Printf(TEXT("%d x %s"), CargoSlot.Count, *UMarsItemLibrary::GetItemName(CargoSlot.ItemType).ToString().ToUpper().Left(14)), SP + FVector2D(0, Y), Mono(7, 60), Cyan);
+				Y += 12.0f;
+			}
+		}
+		if (S->GetCargoCount() == 0)
+		{
+			Text(Out, Layer + 1, Geo, TEXT("- empty -"), SP + FVector2D(0, Y), Mono(7, 60), AmberDim * 1.3f);
+		}
+		Text(Out, Layer + 1, Geo, S->IsDocked() ? TEXT("DOCKED / CHARGING") : (S->AreLightsOn() ? TEXT("LIGHTS ON") : TEXT("LIGHTS OFF")), SP + FVector2D(0, 74), Mono(8, 140), S->IsDocked() ? Phosphor : Cyan);
+	}
+
+	// Tool arm status (drill / seismometer / salvage).
+	const FString Tool = S->GetToolStatus();
+	if (!Tool.IsEmpty())
+	{
+		const bool bWorking = S->GetToolProgress01() > 0.01f;
+		TextCentered(Out, Layer + 2, Geo, Tool, FVector2D(Size.X * 0.5f, P0.Y - 40.0f), Mono(10, 160), bWorking ? Phosphor : Cyan);
+		if (bWorking)
+		{
+			Box(Out, Layer + 2, Geo, FVector2D(Size.X * 0.5f - 160.0f, P0.Y - 20.0f), FVector2D(320.0f, 6.0f), Cyan * FLinearColor(1, 1, 1, 0.2f));
+			Box(Out, Layer + 2, Geo, FVector2D(Size.X * 0.5f - 160.0f, P0.Y - 20.0f), FVector2D(320.0f * S->GetToolProgress01(), 6.0f), Phosphor);
+		}
+	}
+	Text(Out, Layer + 1, Geo, TEXT("W/S DRIVE  A/D STEER (PIVOT WHEN STOPPED)  SHIFT GEAR  MOUSE LOOK  V CAB/CHASE  L LIGHTS  R TOOL  M MAP  E EXIT"), P0 + FVector2D(14, PanelSize.Y - 16.0f), Mono(7, 100), AmberDim * 1.5f);
 
 	// ---- Radiation / storm radar ----
 	{
@@ -1027,8 +1140,9 @@ void UMarsPlayerHUD::PaintCockpit(FSlateWindowElementList& Out, int32 Layer, con
 		const FVector2D C(Size.X - R - 40.0f, Size.Y - R - 50.0f);
 		const UMarsEnvironmentSubsystem* Env = GetWorld()->GetSubsystem<UMarsEnvironmentSubsystem>();
 		const float Storm = Env ? Env->GetStormIntensity() : 0.0f;
-		const AMarsCharacter* Pilot = S->GetPilot();
-		const float Dose = Pilot && Pilot->GetBiometrics() ? Pilot->GetBiometrics()->CurrentDoseRateMsvPerHour : 0.0f;
+		const AMarsCharacter* D = S->GetDriver();
+		const float Dose = D && D->GetBiometrics() ? D->GetBiometrics()->CurrentDoseRateMsvPerHour : 0.0f;
+		Box(Out, Layer, Geo, C - FVector2D(R + 8.0f, R + 8.0f), FVector2D(2.0f * R + 16.0f, 2.0f * R + 16.0f), FLinearColor(0, 0, 0, 0.35f));
 		for (int32 Ring = 1; Ring <= 3; ++Ring)
 		{
 			TArray<FVector2f> Circle;
@@ -1039,7 +1153,6 @@ void UMarsPlayerHUD::PaintCockpit(FSlateWindowElementList& Out, int32 Layer, con
 			}
 			FSlateDrawElement::MakeLines(Out, Layer + 1, Geo.ToPaintGeometry(), Circle, ESlateDrawEffect::None, Cyan * FLinearColor(1, 1, 1, 0.35f), true, 1.0f);
 		}
-		// Storm haze ring (thickens with storm intensity).
 		if (Storm > 0.05f)
 		{
 			TArray<FVector2f> Haze;
@@ -1053,12 +1166,11 @@ void UMarsPlayerHUD::PaintCockpit(FSlateWindowElementList& Out, int32 Layer, con
 		const float Sweep = Time * 2.0f;
 		TArray<FVector2f> Line = { FVector2f(C), FVector2f(C + FVector2D(FMath::Cos(Sweep), FMath::Sin(Sweep)) * R) };
 		FSlateDrawElement::MakeLines(Out, Layer + 2, Geo.ToPaintGeometry(), Line, ESlateDrawEffect::None, Phosphor, true, 1.5f);
-		// Heading-up blips: beacons and the objective within 2 km.
 		auto Blip = [&](const FVector& Where, const FLinearColor& Col)
 		{
-			const FVector D = Where - S->GetActorLocation();
-			const float Rel = FMath::DegreesToRadians(FRotator::NormalizeAxis(D.Rotation().Yaw - Yaw));
-			const float Rad = FMath::Min(D.Size2D() / 200000.0f, 1.0f) * R;
+			const FVector Dv = Where - S->GetActorLocation();
+			const float Rel = FMath::DegreesToRadians(FRotator::NormalizeAxis(Dv.Rotation().Yaw - Yaw));
+			const float Rad = FMath::Min(Dv.Size2D() / 200000.0f, 1.0f) * R;
 			const FVector2D Pt = C + FVector2D(FMath::Sin(Rel), -FMath::Cos(Rel)) * Rad;
 			Box(Out, Layer + 2, Geo, Pt - FVector2D(3, 3), FVector2D(6, 6), Col);
 		};
@@ -1077,6 +1189,51 @@ void UMarsPlayerHUD::PaintCockpit(FSlateWindowElementList& Out, int32 Layer, con
 		TextCentered(Out, Layer + 2, Geo, TEXT("RAD / STORM RADAR  2 km"), C + FVector2D(0, R + 6.0f), Mono(7, 140), Cyan);
 		TextCentered(Out, Layer + 2, Geo, FString::Printf(TEXT("%.2f mSv/h   STORM %.0f%%"), Dose, Storm * 100.0f), C - FVector2D(0, R + 20.0f), Mono(8, 120),
 			Dose > 0.5f || Storm > 0.5f ? StatusColor(2, Time) : Dose > 0.1f || Storm > 0.2f ? Amber : Phosphor);
+	}
+}
+
+void UMarsPlayerHUD::PaintAudioLog(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo) const
+{
+	using namespace MarsUI;
+	const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
+	if (!Story || !Story->GetAudioLog().bActive)
+	{
+		return;
+	}
+	const FMarsAudioLogPlayback& L = Story->GetAudioLog();
+	const FVector2D Size = Geo.GetLocalSize();
+	const FVector2D P(Size.X * 0.5f - 330.0f, Size.Y * 0.62f);
+	Box(Out, Layer, Geo, P, FVector2D(660.0f, 96.0f), FLinearColor(0.0f, 0.0f, 0.0f, 0.72f));
+	Frame(Out, Layer + 1, Geo, P, FVector2D(660.0f, 96.0f), Amber * FLinearColor(1, 1, 1, 0.6f), 1.5f);
+	const bool bBlink = FMath::Frac(Time * 1.5f) < 0.6f;
+	Box(Out, Layer + 1, Geo, P + FVector2D(12, 12), FVector2D(8, 8), bBlink ? Alarm : Alarm * 0.3f);
+	Text(Out, Layer + 1, Geo, FString::Printf(TEXT("AUDIO LOG  //  %s  //  %s"), *L.Title, *L.Speaker), P + FVector2D(28, 8), Mono(8, 160), Amber);
+	// Fake waveform.
+	for (int32 i = 0; i < 40; ++i)
+	{
+		const float H = 2.0f + 10.0f * FMath::Abs(FMath::Sin(Time * 11.0f + i * 0.7f) * FMath::Sin(Time * 3.0f + i * 0.31f));
+		Box(Out, Layer + 1, Geo, P + FVector2D(470.0f + i * 4.5f, 18.0f - H * 0.5f), FVector2D(2.5f, H), Amber * 0.8f);
+	}
+	if (L.Lines.IsValidIndex(L.Line))
+	{
+		const FString& Line = L.Lines[L.Line];
+		const int32 Shown = FMath::Clamp(FMath::FloorToInt(L.LineTime * 40.0f), 0, Line.Len());
+		// Wrap at ~78 characters.
+		TArray<FString> Words;
+		Line.Left(Shown).ParseIntoArray(Words, TEXT(" "), true);
+		FString Row;
+		float Y = 34.0f;
+		for (const FString& W : Words)
+		{
+			if (Row.Len() + W.Len() + 1 > 78)
+			{
+				Text(Out, Layer + 1, Geo, Row, P + FVector2D(18, Y), Mono(10, 30), FLinearColor::White);
+				Y += 17.0f;
+				Row.Reset();
+			}
+			Row += (Row.IsEmpty() ? TEXT("") : TEXT(" ")) + W;
+		}
+		Text(Out, Layer + 1, Geo, Row, P + FVector2D(18, Y), Mono(10, 30), FLinearColor::White);
 	}
 }
 
@@ -1122,51 +1279,227 @@ void UMarsPlayerHUD::PaintClock(FSlateWindowElementList& Out, int32 Layer, const
 	MarsUI::TextCentered(Out, Layer, Geo, Clock, FVector2D(Size.X * 0.5f, 8.0f), MarsUI::Mono(9, 200), bNight ? MarsUI::Cyan * 0.9f : MarsUI::Amber * 0.9f);
 }
 
-void UMarsPlayerHUD::PaintOrbitOps(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const AMarsReconShuttle* S) const
+// ----------------------------------------------------------------------------
+// Destinations (cockpit) and the tactical map (M)
+// ----------------------------------------------------------------------------
+
+namespace
 {
-	using namespace MarsUI;
-	const UMarsMissionDirector* Ops = UMarsMissionDirector::Get(this);
-	if (!Ops || !S)
+	const TCHAR* BearingName(float Yaw)
+	{
+		// Yaw 0 = +X = east, +90 = +Y = south (matches the cockpit compass).
+		static const TCHAR* Names[] = { TEXT("E"), TEXT("SE"), TEXT("S"), TEXT("SW"), TEXT("W"), TEXT("NW"), TEXT("N"), TEXT("NE") };
+		const int32 Idx = FMath::RoundToInt(FRotator::ClampAxis(Yaw) / 45.0f) % 8;
+		return Names[Idx];
+	}
+
+	bool IsNamedBeacon(const ASurfaceBeacon* B)
+	{
+		return B && !B->BeaconLabel.StartsWith(TEXT("BCN-"));
+	}
+}
+
+void UMarsPlayerHUD::PaintDestinations(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo) const
+{
+	const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
+	APlayerController* PC = GetOwningPlayer();
+	if (!Story || !Story->AreWaypointsEnabled() || !PC || !PC->PlayerCameraManager)
 	{
 		return;
 	}
-	const FVector2D Size = Geo.GetLocalSize();
-	const FVector2D P(Size.X * 0.5f - 350.0f, Size.Y - 236.0f);
-
-	// Mission line + objective progress.
-	FString Line = Ops->GetStatusLine();
-	Text(Out, Layer, Geo, FString::Printf(TEXT("ORBITAL OPS // %s"), *Line), P, Mono(9, 80), Ops->IsInOrbit() ? Cyan : AmberDim * 1.6f);
-	if (Ops->IsInOrbit() && !Ops->IsActiveMissionComplete())
+	const AActor* Target = Story->GetObjectiveTarget();
+	const FVector CamLoc = PC->PlayerCameraManager->GetCameraLocation();
+	const FVector CamFwd = PC->PlayerCameraManager->GetCameraRotation().Vector();
+	for (TActorIterator<ASurfaceBeacon> It(GetWorld()); It; ++It)
 	{
-		const float Prog = Ops->GetObjectiveProgress01();
-		if (Prog > 0.0f)
+		if (!IsNamedBeacon(*It))
 		{
-			Box(Out, Layer, Geo, P + FVector2D(0, 18), FVector2D(700.0f, 4.0f), Cyan * FLinearColor(1, 1, 1, 0.15f));
-			Box(Out, Layer, Geo, P + FVector2D(0, 18), FVector2D(700.0f * Prog, 4.0f), Cyan);
+			continue;
+		}
+		const FVector Where = It->GetActorLocation() + FVector(0, 0, 400.0f);
+		const float DistM = FVector::Dist2D(CamLoc, Where) / 100.0f;
+		if (DistM < 60.0f || FVector::DotProduct((Where - CamLoc).GetSafeNormal(), CamFwd) < 0.1f)
+		{
+			continue;
+		}
+		// The objective already has the big cyan diamond.
+		if (Target && FVector::Dist2D(Target->GetActorLocation(), Where) < 4000.0f)
+		{
+			continue;
+		}
+		FVector2D P;
+		if (!UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(PC, Where, P, false))
+		{
+			continue;
+		}
+		const FLinearColor Col = MarsUI::Amber * FLinearColor(1, 1, 1, 0.85f);
+		TArray<FVector2f> Pts = { FVector2f(P + FVector2D(0, -7)), FVector2f(P + FVector2D(7, 0)), FVector2f(P + FVector2D(0, 7)), FVector2f(P + FVector2D(-7, 0)), FVector2f(P + FVector2D(0, -7)) };
+		FSlateDrawElement::MakeLines(Out, Layer, Geo.ToPaintGeometry(), Pts, ESlateDrawEffect::None, Col, true, 1.5f);
+		MarsUI::TextCentered(Out, Layer, Geo, It->BeaconLabel, P + FVector2D(0, -22), MarsUI::Mono(8, 120), Col);
+		MarsUI::TextCentered(Out, Layer, Geo, DistM >= 1000.0f ? FString::Printf(TEXT("%.1f km"), DistM / 1000.0f) : FString::Printf(TEXT("%.0f m"), DistM), P + FVector2D(0, 10), MarsUI::Mono(7, 120), Col);
+	}
+}
+
+void UMarsPlayerHUD::PaintMap(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo) const
+{
+	using namespace MarsUI;
+	const FVector2D Size = Geo.GetLocalSize();
+	const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
+	const APawn* Pawn = GetOwningPlayerPawn();
+	const AMarsTrackedRover* Shuttle = Cast<AMarsTrackedRover>(Pawn);
+	const FVector Me = Pawn ? Pawn->GetActorLocation() : FVector::ZeroVector;
+	const float MyYaw = Shuttle ? Shuttle->GetActorRotation().Yaw : (GetOwningPlayer() ? GetOwningPlayer()->GetControlRotation().Yaw : 0.0f);
+
+	Box(Out, Layer, Geo, FVector2D::ZeroVector, Size, FLinearColor(0, 0, 0, 0.55f));
+	const float S = FMath::Min(Size.X * 0.58f, Size.Y * 0.84f);
+	const FVector2D O(Size.X * 0.5f - S * 0.5f - Size.X * 0.12f, Size.Y * 0.5f - S * 0.5f);
+	const float Range = 170000.0f; // half-width in cm (the crater around Ares-IV)
+	auto ToMap = [&](const FVector& W)
+	{
+		return O + FVector2D((FMath::Clamp(W.X / Range, -1.0f, 1.0f) * 0.5f + 0.5f) * S, (FMath::Clamp(W.Y / Range, -1.0f, 1.0f) * 0.5f + 0.5f) * S);
+	};
+
+	Box(Out, Layer, Geo, O, FVector2D(S, S), FLinearColor(0.025f, 0.02f, 0.018f, 0.95f));
+	// Terrain tint: concentric bands toward the crater rim.
+	for (int32 r = 6; r >= 1; --r)
+	{
+		const float Rad = S * 0.5f * r / 6.0f;
+		Box(Out, Layer, Geo, O + FVector2D(S * 0.5f - Rad, S * 0.5f - Rad), FVector2D(Rad * 2.0f, Rad * 2.0f), FLinearColor(0.12f + 0.02f * r, 0.05f + 0.006f * r, 0.03f, 0.18f));
+	}
+	// 500 m grid.
+	for (float G = -150000.0f; G <= 150000.0f; G += 50000.0f)
+	{
+		const FVector2D A = ToMap(FVector(G, -Range, 0)), B = ToMap(FVector(G, Range, 0));
+		const FVector2D C = ToMap(FVector(-Range, G, 0)), D = ToMap(FVector(Range, G, 0));
+		const FLinearColor GridCol = Cyan * FLinearColor(1, 1, 1, FMath::IsNearlyZero(G) ? 0.25f : 0.1f);
+		TArray<FVector2f> L1 = { FVector2f(A), FVector2f(B) };
+		TArray<FVector2f> L2 = { FVector2f(C), FVector2f(D) };
+		FSlateDrawElement::MakeLines(Out, Layer + 1, Geo.ToPaintGeometry(), L1, ESlateDrawEffect::None, GridCol, true, 1.0f);
+		FSlateDrawElement::MakeLines(Out, Layer + 1, Geo.ToPaintGeometry(), L2, ESlateDrawEffect::None, GridCol, true, 1.0f);
+	}
+	Frame(Out, Layer + 1, Geo, O, FVector2D(S, S), Cyan * FLinearColor(1, 1, 1, 0.7f), 2.0f);
+	TextCentered(Out, Layer + 2, Geo, TEXT("N"), O + FVector2D(S * 0.5f, 6.0f), Mono(12, 100), Amber);
+	TextCentered(Out, Layer + 2, Geo, TEXT("S"), O + FVector2D(S * 0.5f, S - 22.0f), Mono(9, 100), AmberDim * 1.6f);
+	Text(Out, Layer + 2, Geo, TEXT("W"), O + FVector2D(6.0f, S * 0.5f - 8.0f), Mono(9, 100), AmberDim * 1.6f);
+	Text(Out, Layer + 2, Geo, TEXT("E"), O + FVector2D(S - 16.0f, S * 0.5f - 8.0f), Mono(9, 100), AmberDim * 1.6f);
+	// Scale bar (500 m).
+	const float Bar = S * 50000.0f / (Range * 2.0f);
+	Box(Out, Layer + 2, Geo, O + FVector2D(14.0f, S - 18.0f), FVector2D(Bar, 3.0f), Phosphor);
+	Text(Out, Layer + 2, Geo, TEXT("500 m"), O + FVector2D(18.0f + Bar, S - 26.0f), Mono(7, 100), Phosphor);
+
+	// Station.
+	const FVector2D Home = ToMap(FVector::ZeroVector);
+	Box(Out, Layer + 2, Geo, Home - FVector2D(6, 6), FVector2D(12, 12), Phosphor);
+	Frame(Out, Layer + 3, Geo, Home - FVector2D(10, 10), FVector2D(20, 20), Phosphor * FLinearColor(1, 1, 1, 0.6f), 1.0f);
+	Text(Out, Layer + 3, Geo, TEXT("ARES-IV"), Home + FVector2D(14, -18), Mono(8, 120), Phosphor);
+
+	// Destinations.
+	struct FRow { FString Label; float DistM; FString Bearing; bool bObjective; };
+	TArray<FRow> Rows;
+	const AActor* Target = Story ? Story->GetObjectiveTarget() : nullptr;
+	for (TActorIterator<ASurfaceBeacon> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsActive())
+		{
+			continue;
+		}
+		const bool bNamed = IsNamedBeacon(*It);
+		const FVector W = It->GetActorLocation();
+		const FVector2D P = ToMap(W);
+		const bool bObj = Target && FVector::Dist2D(Target->GetActorLocation(), W) < 4000.0f;
+		const FLinearColor Col = bObj ? Cyan : bNamed ? Amber : AmberDim * 1.5f;
+		const float R = bNamed ? 7.0f : 4.0f;
+		TArray<FVector2f> Pts = { FVector2f(P + FVector2D(0, -R)), FVector2f(P + FVector2D(R, 0)), FVector2f(P + FVector2D(0, R)), FVector2f(P + FVector2D(-R, 0)), FVector2f(P + FVector2D(0, -R)) };
+		FSlateDrawElement::MakeLines(Out, Layer + 3, Geo.ToPaintGeometry(), Pts, ESlateDrawEffect::None, Col, true, 2.0f);
+		if (bNamed && It->BeaconLabel != TEXT("HOME"))
+		{
+			Text(Out, Layer + 3, Geo, It->BeaconLabel, P + FVector2D(10, -6), Mono(8, 100), Col);
+		}
+		if (bNamed)
+		{
+			const FVector D = W - Me;
+			Rows.Add({ It->BeaconLabel, static_cast<float>(D.Size2D() / 100.0f), BearingName(D.Rotation().Yaw), bObj });
 		}
 	}
 
-	// Burn prompts.
-	if (!Ops->IsInOrbit() && S->GetAltitudeMeters() > AMarsReconShuttle::OrbitBurnAltitudeM)
+	// Objective ring (pulsing).
+	if (Target)
 	{
-		TextCentered(Out, Layer, Geo, Ops->GetAvailableMission() != INDEX_NONE ? TEXT("ORBIT WINDOW OPEN - HOLD SPACE TO BURN FOR ORBIT") : TEXT("NO ORBITAL TASKING TODAY"),
-			FVector2D(Size.X * 0.5f, Size.Y * 0.3f), Mono(12, 200), Ops->GetAvailableMission() != INDEX_NONE ? Cyan : AmberDim * 1.6f);
-	}
-	else if (Ops->IsInOrbit())
-	{
-		TextCentered(Out, Layer, Geo, TEXT("ORBIT 120 KM  //  HOLD C TO DE-ORBIT"), FVector2D(Size.X * 0.5f, 70.0f), Mono(9, 200), Cyan * 0.8f);
-	}
-	if (S->GetBurnHold01() > 0.0f)
-	{
-		Box(Out, Layer, Geo, FVector2D(Size.X * 0.5f - 150.0f, Size.Y * 0.3f + 26.0f), FVector2D(300.0f * S->GetBurnHold01(), 6.0f), Amber);
+		const FVector2D P = ToMap(Target->GetActorLocation());
+		const float Pulse = 12.0f + 6.0f * FMath::Frac(Time * 1.2f);
+		TArray<FVector2f> Ring;
+		for (int32 i = 0; i <= 24; ++i)
+		{
+			const float A = i / 24.0f * 2.0f * PI;
+			Ring.Add(FVector2f(P + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Pulse));
+		}
+		FSlateDrawElement::MakeLines(Out, Layer + 4, Geo.ToPaintGeometry(), Ring, ESlateDrawEffect::None, Cyan, true, 2.0f);
 	}
 
-	// Malfunction.
-	if (Ops->GetMalfunction() != EMarsMalfunction::None)
+	// The shuttle (when you are not in it) and you.
+	for (TActorIterator<AMarsTrackedRover> It(GetWorld()); It; ++It)
 	{
-		const FLinearColor C = FMath::Frac(Time * 2.0f) < 0.6f ? Alarm : Amber;
-		TextCentered(Out, Layer, Geo, FString::Printf(TEXT("!! %s  -  HOLD R: MANUAL OVERRIDE !!"), *Ops->GetMalfunctionText()), FVector2D(Size.X * 0.5f, Size.Y * 0.36f), Mono(12, 180), C);
-		Box(Out, Layer, Geo, FVector2D(Size.X * 0.5f - 150.0f, Size.Y * 0.36f + 26.0f), FVector2D(300.0f, 6.0f), Alarm * FLinearColor(1, 1, 1, 0.2f));
-		Box(Out, Layer, Geo, FVector2D(Size.X * 0.5f - 150.0f, Size.Y * 0.36f + 26.0f), FVector2D(300.0f * Ops->GetRepairProgress01(), 6.0f), Phosphor);
+		if (*It != Shuttle)
+		{
+			const FVector2D P = ToMap(It->GetActorLocation());
+			Box(Out, Layer + 4, Geo, P - FVector2D(4, 4), FVector2D(8, 8), Cyan * 0.8f);
+			Text(Out, Layer + 4, Geo, TEXT("RV-1"), P + FVector2D(8, 2), Mono(7, 100), Cyan * 0.8f);
+		}
 	}
+	{
+		const FVector2D P = ToMap(Me);
+		const FVector2D F(FMath::Cos(FMath::DegreesToRadians(MyYaw)), FMath::Sin(FMath::DegreesToRadians(MyYaw)));
+		const FVector2D N(-F.Y, F.X);
+		const float Blink = 0.6f + 0.4f * FMath::Sin(Time * 6.0f);
+		TArray<FVector2f> Arrow = { FVector2f(P + F * 13.0f), FVector2f(P - F * 8.0f + N * 8.0f), FVector2f(P - F * 3.0f), FVector2f(P - F * 8.0f - N * 8.0f), FVector2f(P + F * 13.0f) };
+		FSlateDrawElement::MakeLines(Out, Layer + 5, Geo.ToPaintGeometry(), Arrow, ESlateDrawEffect::None, FLinearColor::White * Blink, true, 2.5f);
+		Text(Out, Layer + 5, Geo, Shuttle ? TEXT("YOU (RV-1)") : TEXT("YOU"), P + FVector2D(14, 6), Mono(8, 120), FLinearColor::White);
+	}
+
+	// Legend / destination list.
+	const FVector2D L(O.X + S + 30.0f, O.Y);
+	const float LW = FMath::Min(Size.X - L.X - 24.0f, 420.0f);
+	Box(Out, Layer, Geo, L - FVector2D(14, 14), FVector2D(LW + 28.0f, S + 28.0f), FLinearColor(0.01f, 0.015f, 0.02f, 0.9f));
+	Frame(Out, Layer + 1, Geo, L - FVector2D(14, 14), FVector2D(LW + 28.0f, S + 28.0f), Cyan * FLinearColor(1, 1, 1, 0.5f), 1.5f);
+	Text(Out, Layer + 2, Geo, TEXT("TACTICAL MAP  //  ARES VALLEY"), L, Mono(11, 200), Amber);
+	float Y = L.Y + 30.0f;
+	if (Story)
+	{
+		Text(Out, Layer + 2, Geo, TEXT("CURRENT OBJECTIVE"), FVector2D(L.X, Y), Mono(8, 200), Cyan);
+		Y += 16.0f;
+		TArray<FString> Words;
+		Story->GetObjectiveText().ParseIntoArray(Words, TEXT(" "), true);
+		FString Line;
+		const int32 MaxChars = FMath::Max(FMath::FloorToInt(LW / 7.2f), 20);
+		for (const FString& W : Words)
+		{
+			if (Line.Len() + W.Len() + 1 > MaxChars)
+			{
+				Text(Out, Layer + 2, Geo, Line, FVector2D(L.X, Y), Mono(9, 40), FLinearColor::White);
+				Y += 15.0f;
+				Line.Reset();
+			}
+			Line += (Line.IsEmpty() ? TEXT("") : TEXT(" ")) + W;
+		}
+		Text(Out, Layer + 2, Geo, Line, FVector2D(L.X, Y), Mono(9, 40), FLinearColor::White);
+		Y += 30.0f;
+	}
+	Text(Out, Layer + 2, Geo, TEXT("DESTINATIONS"), FVector2D(L.X, Y), Mono(8, 160), Cyan);
+	Text(Out, Layer + 2, Geo, TEXT("DIST"), FVector2D(L.X + LW * 0.58f, Y), Mono(8, 160), Cyan);
+	Text(Out, Layer + 2, Geo, TEXT("BRG"), FVector2D(L.X + LW * 0.84f, Y), Mono(8, 160), Cyan);
+	Y += 18.0f;
+	Rows.Sort([](const FRow& A, const FRow& B) { return A.DistM < B.DistM; });
+	for (const FRow& R : Rows)
+	{
+		const FLinearColor Col = R.bObjective ? Cyan : Amber;
+		Text(Out, Layer + 2, Geo, FString::Printf(TEXT("%s %s"), R.bObjective ? TEXT(">") : TEXT(" "), *R.Label), FVector2D(L.X, Y), Mono(9, 60), Col);
+		Text(Out, Layer + 2, Geo, R.DistM >= 1000.0f ? FString::Printf(TEXT("%.2f km"), R.DistM / 1000.0f) : FString::Printf(TEXT("%.0f m"), R.DistM), FVector2D(L.X + LW * 0.58f, Y), Mono(9, 60), Col);
+		Text(Out, Layer + 2, Geo, R.Bearing, FVector2D(L.X + LW * 0.84f, Y), Mono(9, 60), Col);
+		Y += 18.0f;
+	}
+	Y += 14.0f;
+	Text(Out, Layer + 2, Geo, TEXT("WHITE ARROW  you       GREEN  Ares-IV"), FVector2D(L.X, Y), Mono(7, 100), AmberDim * 1.6f);
+	Text(Out, Layer + 2, Geo, TEXT("CYAN RING  objective   AMBER  survey beacons"), FVector2D(L.X, Y + 14.0f), Mono(7, 100), AmberDim * 1.6f);
+	Text(Out, Layer + 2, Geo, TEXT("Cyan / amber light pillars mark these sites outside."), FVector2D(L.X, Y + 34.0f), Mono(7, 60), AmberDim * 1.6f);
+	TextCentered(Out, Layer + 2, Geo, TEXT("M  CLOSE MAP"), FVector2D(Size.X * 0.5f, Size.Y - 30.0f), Mono(9, 200), Cyan);
 }

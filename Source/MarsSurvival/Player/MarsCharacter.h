@@ -74,6 +74,8 @@ public:
 	// ---- Feel: recoil inertia, item inspection ----
 	/** Weapon kick: snaps the view up now and recovers part of it over the next ~0.3 s. Also kicks the viewmodel back. */
 	void AddRecoil(float PitchDegrees, float YawDegrees);
+	/** Short jolt (bulkhead slams, impacts). */
+	void AddCameraShake(float Strength) { AddRecoil(Strength * 0.6f, FMath::FRandRange(-Strength, Strength) * 0.5f); }
 	/** Show a newly picked-up item in front of the camera; mouse rotates it, E / click stores it. */
 	void BeginInspect(EMarsItemType ItemType, bool bForce = false);
 	void EndInspect();
@@ -157,11 +159,28 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Mars Character")
 	void EquipItem(EMarsItemType ItemType);
 
+	/** X: put the weapon / tool away - or, while carrying something, set it down. */
 	UFUNCTION(BlueprintCallable, Category = "Mars Character")
 	void Holster();
 
 	UFUNCTION(BlueprintCallable, Category = "Mars Character")
 	bool UseConsumable(EMarsItemType ItemType);
+
+	// ---- Two-handed carry: rover samples and sealed containment crates ----
+
+	/** Cores are carried by hand, never teleported into the inventory. */
+	static bool IsHeavySample(EMarsItemType Type) { return Type == EMarsItemType::IceCoreSample || Type == EMarsItemType::DeepCoreSample; }
+	bool IsCarrying() const { return CarriedItem != EMarsItemType::None; }
+	EMarsItemType GetCarriedItem() const { return CarriedItem; }
+	bool IsCarriedCrated() const { return bCarriedCrated; }
+	/** Take something into both arms (holsters the weapon; slower walk, no tools, no inventory). */
+	bool BeginCarry(EMarsItemType Item, bool bCrated);
+	/** Hands empty again (the item went somewhere: an analyzer, the rover, the floor). */
+	void EndCarry();
+	/** The packaging unit sealed what you hold into a containment crate. */
+	void SetCarriedCrated(bool bCrated);
+	/** Put it on the floor in front of you as a pick-up-able crate. */
+	void SetDownCarried();
 
 	UFUNCTION(BlueprintCallable, Category = "Mars Character")
 	void RegisterBeacon(ASurfaceBeacon* Beacon);
@@ -187,6 +206,119 @@ public:
 	/** MarsShowScan - open the visual Med-Bay diagnostic. */
 	UFUNCTION(Exec)
 	void MarsShowScan() { ShowDiagnostic(30.0f); }
+
+	/** MarsStoryStep <index> - jump the story to a step (testing). */
+	UFUNCTION(Exec)
+	void MarsStoryStep(int32 Index);
+
+	/** MarsEncounter - force the creature's next manifestation now (testing). */
+	UFUNCTION(Exec)
+	void MarsEncounter();
+
+	/** MarsFire - pull the trigger of whatever is in hand once (testing). */
+	UFUNCTION(Exec)
+	void MarsFire();
+
+	/** MarsHoldFire <seconds> - hold the primary action of the item in hand (testing: welding). */
+	UFUNCTION(Exec)
+	void MarsHoldFire(float Seconds);
+
+	/** MarsAria <text, '+' for spaces> - open the A.R.I.A. terminal and send a line (testing). */
+	UFUNCTION(Exec)
+	void MarsAria(const FString& Text);
+
+	/** MarsAriaProbe - run a scripted chat through A.R.I.A.'s local core and log it (testing). */
+	UFUNCTION(Exec)
+	void MarsAriaProbe();
+
+	/** MarsEpilogue [page] - win the campaign now and play the epilogue; with it open, jump to a page (testing). */
+	UFUNCTION(Exec)
+	void MarsEpilogue(int32 Page = 0);
+
+	/** MarsPlayLog <log tag> - play a crew audio log from anywhere (testing). */
+	UFUNCTION(Exec)
+	void MarsPlayLog(const FString& Tag);
+
+	/** MarsRoverTo <actor tag> - park RV-1 beside a tagged site (testing). */
+	UFUNCTION(Exec)
+	void MarsRoverTo(const FString& Tag);
+
+	/** MarsMap - toggle the tactical map. */
+	UFUNCTION(Exec)
+	void MarsMap() { OnToggleMap(); }
+
+	/** MarsWalk <seconds> - hold W for a while (climbs stairs and ladders too) and log where you end up (testing). */
+	UFUNCTION(Exec)
+	void MarsWalk(float Seconds);
+	float DevWalkTime = 0.0f;
+
+	/** MarsVentAmbush - crouch in the maintenance shaft by the first hatch and start the phantom ambush (testing). */
+	UFUNCTION(Exec)
+	void MarsVentAmbush();
+
+	/** MarsVentFault <0-3> - break the nearest vent hatch: 0 repair, 1 jammed, 2 airflow fault, 3 damaged (testing). */
+	UFUNCTION(Exec)
+	void MarsVentFault(int32 Fault);
+
+	/** MarsVentView <hatch> <0 room side / 1 shaft side> - stand in front of a vent hatch and look at it (testing). */
+	UFUNCTION(Exec)
+	void MarsVentView(int32 Index, int32 Side);
+
+	/** MarsResetHints - forget which situations A.R.I.A. has already explained (one-time hints come back). */
+	UFUNCTION(Exec)
+	void MarsResetHints();
+
+	/** MarsVoiceSamples - render A.R.I.A. sample lines (old and new delivery) to Saved/VoiceSamples/*.wav for listening. */
+	UFUNCTION(Exec)
+	void MarsVoiceSamples();
+
+	/** MarsGoTo <module name part> <local X> <local Y> <local yaw> [pitch] - teleport inside a module (testing). */
+	UFUNCTION(Exec)
+	void MarsGoTo(const FString& Module, float X, float Y, float Yaw, float Pitch = -8.0f);
+
+	/** MarsUse <hold seconds> - press E on whatever you look at, optionally keep holding it (testing). */
+	UFUNCTION(Exec)
+	void MarsUse(float HoldSeconds);
+
+	/** MarsFeedGhost <feed 0-3> - put the creature on a CCTV feed now (testing). */
+	UFUNCTION(Exec)
+	void MarsFeedGhost(int32 Feed);
+
+	/** MarsDoffSuit - take the EVA suit off on the spot (testing). */
+	UFUNCTION(Exec)
+	void MarsDoffSuit();
+
+	/** MarsSkipTutorial - finish the suit training card (testing). */
+	UFUNCTION(Exec)
+	void MarsSkipTutorial();
+
+	/** MarsSetHour <hour> - fast-forward the local solar time (testing). */
+	UFUNCTION(Exec)
+	void MarsSetHour(float Hour);
+
+	/** MarsMinigame <0 watering | 1 running | 2 synthesis | 3 wiring | 4 unpacking | 5 scanner> - open a hands-on task (testing). */
+	UFUNCTION(Exec)
+	void MarsMinigame(int32 Game);
+
+	/** MarsCctv <camera 1-6> - open the fullscreen security monitor on a camera (testing). */
+	UFUNCTION(Exec)
+	void MarsCctv(int32 Camera);
+
+	/** MarsCarry <item enum name> <crated 0/1> - put a sample (or crate) in your arms (testing). */
+	UFUNCTION(Exec)
+	void MarsCarry(const FString& Item, int32 bCrated);
+
+	/** MarsLookAt <class name part> [index] [distance] - stand clear of the Nth matching actor and look at it (screenshots). */
+	UFUNCTION(Exec)
+	void MarsLookAt(const FString& ClassPart, int32 Index = 0, float Distance = 0.0f);
+
+	/** MarsHatch [item enum name] - load a sample into RV-1's cargo bay, stand at the rear hatch and work it (testing). */
+	UFUNCTION(Exec)
+	void MarsHatch(const FString& Item);
+
+	/** MarsMorale <fear|tired|lonely|sick|breach|air> - A.R.I.A.'s archive morale line, now (testing). */
+	UFUNCTION(Exec)
+	void MarsMorale(const FString& Trigger);
 
 	UFUNCTION(BlueprintCallable, Category = "Mars Character")
 	void AddHazardDoseRate(float DeltaMsvPerHour) { HazardDoseRateMsvPerHour = FMath::Max(HazardDoseRateMsvPerHour + DeltaMsvPerHour, 0.0f); }
@@ -259,6 +391,10 @@ protected:
 	virtual void BeginPlay() override;
 
 	void MoveForward(float Value);
+	/** Ladder climbing: entering an AMarsLadder volume switches to climbing (W up, S down, over the top at the landing). */
+	void UpdateLadder();
+	TWeakObjectPtr<class AMarsLadder> ActiveLadder;
+	TWeakObjectPtr<AMarsBaseModule> LastHintModule;
 	void MoveRight(float Value);
 	void OnInteractPressed();
 	void OnInteractReleased();
@@ -279,10 +415,13 @@ protected:
 	void OnUseO2();
 	void OnDeployBeacon();
 	void OnTalkToAria();
+	/** X: set down what you carry, otherwise holster the tool / weapon. */
+	void OnHolsterKey();
 	void OnCrouchToggle();
 	void OnTurn(float Value);
 	void OnLookUp(float Value);
 	void OnToggleHUD();
+	void OnToggleMap();
 	void OnWristDisplay();
 	void OnToggleWaypoints();
 	void OnToggleLamp();
@@ -355,4 +494,16 @@ private:
 	FString PanelText;
 	float PanelRemaining = 0.0f;
 	float DiagnosticRemaining = 0.0f;
+
+	// Two-handed carry
+	EMarsItemType CarriedItem = EMarsItemType::None;
+	bool bCarriedCrated = false;
+	float CarryBobTime = 0.0f;
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> CarryModel;
+	void RebuildCarryModel();
+	void UpdateCarryModel(float DeltaTime);
+	FVector CarryHoldOffset() const;
+	/** True (and tells the player) when full hands block an action. */
+	bool HandsFull();
 };

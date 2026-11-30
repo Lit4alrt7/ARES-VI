@@ -6,6 +6,7 @@
 #include "Items/MarsInventoryComponent.h"
 #include "Player/MarsCharacter.h"
 #include "Player/PlayerBiometricsComponent.h"
+#include "World/MarsHullBreach.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -59,13 +60,28 @@ void AWeldSealantTool::Tick(float DeltaTime)
 		Reload();
 		if (LoadedCharge <= 0)
 		{
-			LastTargetStatus = TEXT("NO CARTRIDGES");
+			LastTargetStatus = TEXT("NO CARTRIDGES - PRINT ONE AT THE MED-BAY BIOPRINTER");
 			return;
 		}
 	}
 
 	bool bWorking = false;
-	if (Module->PunctureCount > 0)
+	// Physical breaches: aim at the whistling hole itself.
+	if (AMarsHullBreach* Breach = AMarsHullBreach::FindNear(GetWorld(), Hit.ImpactPoint, 80.0f))
+	{
+		bWorking = true;
+		LastTargetStatus = FString::Printf(TEXT("SEALING BREACH %.0f%%"), Breach->GetSealProgress01(PatchSeconds) * 100.0f);
+		if (Breach->AddSealProgress(DeltaTime, PatchSeconds))
+		{
+			AMarsTutorialManager::Report(this, TEXT("HullPatched"));
+			--LoadedCharge;
+		}
+	}
+	else if (Module->PunctureCount > 0 && AMarsHullBreach::FindNear(GetWorld(), Hit.ImpactPoint, 2500.0f))
+	{
+		LastTargetStatus = TEXT("FIND THE BREACH - FOLLOW THE WHISTLE AND THE RED STROBE");
+	}
+	else if (Module->PunctureCount > 0)
 	{
 		bWorking = true;
 		PatchProgress += DeltaTime;

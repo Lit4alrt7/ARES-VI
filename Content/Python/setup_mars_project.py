@@ -319,11 +319,33 @@ if (Pattern > 0.5 && Pattern < 1.5)
     float tone = frac(sin(dot(floor(puv), float2(12.9898, 78.233))) * 43758.5453);
     c *= (1.0 - seam * 0.4 - rivet * 0.18) * (0.88 + 0.12 * tone);
 }
-else if (Pattern > 1.5)
+else if (Pattern > 1.5 && Pattern < 2.5)
 {
     // Regolith speckle
     float n = frac(sin(dot(floor(UV * 16.0), float2(12.9898, 78.233))) * 43758.5453);
     c *= 0.85 + 0.3 * n;
+}
+else if (Pattern > 2.5 && Pattern < 3.5)
+{
+    // Worn painted metal: large blotchy fade, grime bands, chipped specks showing primer/metal underneath.
+    float3 p = WP * 0.018;
+    float blot = frac(sin(dot(floor(p.xy + p.z * 0.37), float2(12.9898, 78.233))) * 43758.5453);
+    float grime = saturate(0.5 + 0.5 * sin(WP.z * 0.011 + WP.x * 0.0037 + WP.y * 0.0029));
+    float chip = step(0.982, frac(sin(dot(floor(WP.xy * 0.7 + WP.z * 0.23), float2(39.346, 11.135))) * 24634.6345));
+    c *= (0.9 + 0.1 * blot) * (0.93 + 0.07 * grime);
+    c = lerp(c, float3(0.42, 0.42, 0.43), chip * 0.65);
+}
+else if (Pattern > 3.5 && Pattern < 4.5)
+{
+    // Brushed / machined metal: fine directional grain.
+    float grain = frac(sin(floor(dot(WP, float3(0.11, 2.3, 0.57)) * 2.0) * 91.73) * 4375.85);
+    c *= 0.9 + 0.14 * grain;
+}
+else if (Pattern > 4.5)
+{
+    // Rubber / polymer: faint mottling.
+    float m = frac(sin(dot(floor(WP.xy * 0.45 + WP.z * 0.2), float2(12.9898, 78.233))) * 43758.5453);
+    c *= 0.93 + 0.08 * m;
 }
 return c;
 """
@@ -432,6 +454,44 @@ def build_surface_master():
 
     finish(mat)
     log("M_PS1_Surface built")
+    return mat
+
+
+HLSL_CCTV = r"""
+float2 cell = floor(UV * float2(160.0, 90.0));
+float n = frac(sin(dot(cell + floor(Time * 24.0), float2(12.9898, 78.233))) * 43758.5453);
+float scan = 0.82 + 0.18 * sin(UV.y * 420.0 + Time * 6.0);
+float roll = step(frac(UV.y + Time * 0.21), 0.025) * 0.25;
+float tear = step(0.985, frac(sin(floor(Time * 9.0) * 91.7) * 4375.5)) * Static;
+float2 uv2 = UV + float2(tear * 0.08 * sin(UV.y * 40.0), 0.0);
+float3 col = Feed * scan * float3(0.78, 1.0, 0.86) * 1.7;
+return lerp(col, n.xxx * float3(0.85, 1.0, 0.9), saturate(Static)) + roll;
+"""
+
+
+def build_cctv_screen():
+    mat = fresh_material("M_CctvScreen")
+    try:
+        mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    except Exception as exc:  # noqa
+        log("unlit shading unavailable: %s" % exc)
+    uv = expr(mat, unreal.MaterialExpressionTextureCoordinate, -900, 0)
+    feed = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -700, 0)
+    feed.set_editor_property("parameter_name", "Feed")
+    white = unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture")
+    if white:
+        feed.set_editor_property("texture", white)
+    link(uv, "", feed, "UVs")
+    stat = scalar(mat, "Static", 0.1, -700, 250)
+    tm = expr(mat, unreal.MaterialExpressionTime, -700, 350)
+    c = custom(mat, "CCTV_Feed", HLSL_CCTV, F3, ["UV", "Feed", "Static", "Time"], -350, 100)
+    link(uv, "", c, "UV")
+    link(feed, "RGB", c, "Feed")
+    link(stat, "", c, "Static")
+    link(tm, "", c, "Time")
+    mel.connect_material_property(c, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(mat)
+    log("M_CctvScreen built")
     return mat
 
 
@@ -596,6 +656,11 @@ def build_map():
     fog = spawn(unreal.ExponentialHeightFog, (0, 0, -200), label="DustFog")
     fog_comp = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
     set_props(fog_comp, fog_density=0.0025, fog_inscattering_luminance=unreal.LinearColor(0.55, 0.38, 0.25, 1.0))
+    try:
+        fog_comp.set_editor_property("volumetric_fog", True)        # helmet-lamp beams in dust / station air
+        fog_comp.set_editor_property("volumetric_fog_scattering_distribution", 0.6)
+    except Exception as exc:  # noqa
+        unreal.log_warning("[MarsSetup] volumetric fog: %s" % exc)
 
     # --- Terrain ---
     terrain = spawn(unreal.MarsTerrainGenerator, (0, 0, 0), label="MarsTerrain")
@@ -664,12 +729,18 @@ def build_map():
 def main():
     build_postprocess()
     surface = build_surface_master()
+    build_cctv_screen()
     make_instance("MI_HullPanel", surface, {"PatternType": 1.0, "UseVertexColor": 0.0, "TextureTiling": 0.5, "Roughness": 0.7, "Specular": 0.35}, {"BaseColor": (0.21, 0.22, 0.24, 1.0)})
     make_instance("MI_MarsRegolith", surface, {"PatternType": 2.0, "UseVertexColor": 1.0, "TextureTiling": 0.2, "JitterAmount": 0.006}, {"BaseColor": (1.0, 1.0, 1.0, 1.0)})
     make_instance("MI_MarsRock", surface, {"PatternType": 2.0, "UseVertexColor": 0.0, "TextureTiling": 1.0}, {"BaseColor": (0.33, 0.19, 0.13, 1.0)})
     build_phantom()
     build_glass()
     import_team_art()
+    # Chamfered cube/cylinder used by every prop part (must exist before the map's props are constructed).
+    if unreal.MarsEditorScriptLibrary.build_bevel_shapes():
+        log("bevelled prop shapes built")
+    else:
+        unreal.log_warning("[MarsSetup] bevelled prop shapes could not be built; props use the engine primitives")
     build_map()
     log("DONE")
 

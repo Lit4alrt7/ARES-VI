@@ -12,7 +12,8 @@ enum class EMarsPauseAction : uint8
 	LoadLastSave,
 	Restart,
 	QuitToMenu,
-	QuitToDesktop
+	QuitToDesktop,
+	ContinueFreeRoam
 };
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnMarsPauseAction, EMarsPauseAction);
@@ -43,7 +44,7 @@ protected:
 	virtual FReply NativeOnMouseWheel(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 private:
-	enum class EItem : uint8 { Resume, Load, Settings, Restart, QuitMenu, QuitDesktop };
+	enum class EItem : uint8 { Resume, Load, Settings, Restart, QuitMenu, QuitDesktop, FreeRoam, Personnel };
 
 	void Activate(int32 Index);
 	void Beep(float Pitch) const;
@@ -51,6 +52,8 @@ private:
 	FVector2D ItemPos(const FVector2D& Size, int32 Index) const;
 	static bool NeedsConfirm(EItem Item);
 	void PaintStatus(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2D& Pos, const FVector2D& PanelSize) const;
+	void PaintPersonnel(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2D& Pos, const FVector2D& PanelSize) const;
+	bool bShowPersonnel = false;
 
 	TArray<EItem> Items;
 	int32 Selected = 0;

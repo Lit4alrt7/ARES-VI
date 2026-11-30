@@ -106,6 +106,23 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "EVA Suit")
 	float DustLoad = 0.0f;
 
+	/**
+	 * Saturation of the suit's hydrogen-rich radiation shield layer, 0..1 (wreck / reactor exposure). A strained
+	 * shield lets more dose through, glitches the suit electronics (battery drain, visor static) and, near the end,
+	 * embrittles the seals. Reset by a full service at the EVA rack.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "EVA Suit", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float ShieldStrain = 0.0f;
+
+	/** Exposure strains the shield (called by the radiation system while you stand in a field). */
+	void AddShieldStrain(float Amount);
+
+	/** Fraction of point-source dose the suit lets through: 0.55 with a fresh shield, 1.0 when it is spent. */
+	float GetShieldTransmission() const { return bSuitDonned ? FMath::Lerp(0.55f, 1.0f, ShieldStrain) : 1.0f; }
+
+	/** 0..1 shield health for the HUD. */
+	float GetShield01() const { return 1.0f - ShieldStrain; }
+
 	UPROPERTY(BlueprintAssignable, Category = "EVA Suit")
 	FOnSuitWarning OnSuitWarning;
 

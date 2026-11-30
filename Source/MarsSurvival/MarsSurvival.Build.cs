@@ -19,10 +19,19 @@ public class MarsSurvival : ModuleRules
 			"Json",
 			"JsonUtilities",
 			"ProceduralMeshComponent",
+			"MeshDescription",
+			"StaticMeshDescription",
 			"UMG",
 			"Slate",
 			"SlateCore",
 			"AudioMixer"
 		});
+
+		// A.R.I.A.'s voice: the Windows speech API (SAPI 5) renders lines to PCM that the game mixes itself.
+		if (Target.Platform == UnrealTargetPlatform.Win64)
+		{
+			PublicSystemLibraries.Add("sapi.lib");
+			PublicSystemLibraries.Add("ole32.lib");
+		}
 	}
 }

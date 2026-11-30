@@ -1,6 +1,7 @@
 #include "UI/IntroBriefingWidget.h"
 
 #include "Audio/MarsAudioManager.h"
+#include "Core/MarsLore.h"
 #include "Player/MarsCharacter.h"
 #include "UI/MarsUIStyle.h"
 #include "Input/Reply.h"
@@ -21,6 +22,7 @@ void UIntroBriefingWidget::NativeConstruct()
 	{
 		{ TEXT("SUBJECT"),
 		  TEXT("DR. DAVID MILLER, 27\nLEAD BIO-ENGINEER\nARES-IV FORWARD OUTPOST\nMARTIAN SURFACE, ARABIA TERRA\n\nCREW COMPLEMENT: 1 (OTHER CREW EVACUATED SOL 97)"), 0 },
+		{ TEXT("PERSONNEL FILE"), MarsLore::BriefingPersonnelCard(), 0 },
 		{ TEXT("DATE"),
 		  TEXT("SOL 142, YEAR 2087\nLOCAL MEAN SOLAR TIME 18:30\n\nEXTERNAL: -61 C, 0.61 kPa, 95% CO2\nSEASON: LATE NORTHERN AUTUMN - DUST STORM SEASON"), 1 },
 		{ TEXT("INCIDENT LOG"),

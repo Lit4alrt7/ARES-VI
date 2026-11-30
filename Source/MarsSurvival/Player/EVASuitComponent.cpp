@@ -70,6 +70,17 @@ void UEVASuitComponent::UpdateSuit(float DeltaTime, float HeartRateBpm, float Ex
 		DustLoad = FMath::Clamp(DustLoad + (0.3f + 1.2f * StormIntensity) * GameHours, 0.0f, 1.0f);
 	}
 
+	// A strained radiation shield: the dosimetry and heater electronics take hits (battery drain), and a spent
+	// shield embrittles the seals slowly. Never below 55 % integrity from this alone.
+	if (ShieldStrain > 0.5f)
+	{
+		BatteryWh = FMath::Max(BatteryWh - (ShieldStrain - 0.5f) * 120.0f * GameHours, 0.0f);
+	}
+	if (ShieldStrain > 0.85f && SuitIntegrity > 0.55f)
+	{
+		SuitIntegrity = FMath::Max(SuitIntegrity - 0.004f * DeltaTime, 0.55f);
+	}
+
 	const float O2Frac = GetO2Fraction01();
 	if (O2Frac < 0.25f) { Warn(TEXT("O2Low")); }
 	if (O2Frac < 0.10f) { Warn(TEXT("O2Critical")); }
@@ -112,7 +123,20 @@ void UEVASuitComponent::ServiceConsumables()
 	LiOHRemainingHours = LiOHCapacityHours;
 	BatteryWh = BatteryCapacityWh;
 	SuitIntegrity = 1.0f;
+	ShieldStrain = 0.0f;
 	ActiveWarnings.Empty();
+}
+
+void UEVASuitComponent::AddShieldStrain(float Amount)
+{
+	if (!bSuitDonned || Amount <= 0.0f)
+	{
+		return;
+	}
+	const float Before = ShieldStrain;
+	ShieldStrain = FMath::Clamp(ShieldStrain + Amount, 0.0f, 1.0f);
+	if (Before < 0.5f && ShieldStrain >= 0.5f) { Warn(TEXT("ShieldStrained")); }
+	if (Before < 0.85f && ShieldStrain >= 0.85f) { Warn(TEXT("ShieldSpent")); }
 }
 
 float UEVASuitComponent::GetO2MinutesRemainingReal() const
@@ -124,7 +148,7 @@ float UEVASuitComponent::GetO2MinutesRemainingReal() const
 FString UEVASuitComponent::GetTelemetryReport() const
 {
 	return FString::Printf(
-		TEXT("SUIT: DONNED=%s; O2_L=%.0f/%.0f; O2_LPM=%.2f; HELMET_P_KPA=%.1f; HELMET_CO2_PPM=%.0f; LIOH_H=%.1f; BATTERY_WH=%.0f; INTEGRITY=%.2f; DUST_LOAD=%.2f"),
+		TEXT("SUIT: DONNED=%s; O2_L=%.0f/%.0f; O2_LPM=%.2f; HELMET_P_KPA=%.1f; HELMET_CO2_PPM=%.0f; LIOH_H=%.1f; BATTERY_WH=%.0f; INTEGRITY=%.2f; DUST_LOAD=%.2f; RAD_SHIELD=%.0f%%"),
 		bSuitDonned ? TEXT("YES") : TEXT("NO"), O2RemainingLiters, O2TankCapacity, CurrentO2ConsumptionLpm,
-		HelmetPressureKpa, HelmetCo2Ppm, LiOHRemainingHours, BatteryWh, SuitIntegrity, DustLoad);
+		HelmetPressureKpa, HelmetCo2Ppm, LiOHRemainingHours, BatteryWh, SuitIntegrity, DustLoad, (1.0f - ShieldStrain) * 100.0f);
 }

@@ -19,6 +19,10 @@ public:
 	/** Toggle key: minimal UI (prompts, alarms and subtitles only). */
 	void ToggleMinimalHUD();
 
+	/** M: tactical map overlay. */
+	void ToggleMap();
+	void SetMapOpen(bool bOpen);
+
 protected:
 	virtual void BeginPlay() override;
 

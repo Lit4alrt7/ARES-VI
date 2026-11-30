@@ -45,7 +45,31 @@ void FMarsUserSettings::Load()
 	GConfig->GetFloat(Section, TEXT("VoiceVolume"), VoiceVolume, Ini);
 	GConfig->GetFloat(Section, TEXT("MusicVolume"), MusicVolume, Ini);
 	GConfig->GetBool(Section, TEXT("Subtitles"), bSubtitles, Ini);
+	GConfig->GetInt(Section, TEXT("AriaVoiceStyle"), AriaVoiceStyle, Ini);
+	GConfig->GetInt(Section, TEXT("AriaVoiceRate"), AriaVoiceRate, Ini);
+	GConfig->GetInt(Section, TEXT("AriaChatter"), AriaChatter, Ini);
+	GConfig->GetInt(Section, TEXT("AriaHumour"), AriaHumour, Ini);
+	GConfig->GetInt(Section, TEXT("AriaHonesty"), AriaHonesty, Ini);
+	AriaVoiceStyle = FMath::Clamp(AriaVoiceStyle, 0, 3);
+	AriaVoiceRate = FMath::Clamp(AriaVoiceRate, -2, 2);
+	AriaChatter = FMath::Clamp(AriaChatter, 0, 2);
+	AriaHumour = FMath::Clamp(AriaHumour, 0, 100);
+	AriaHonesty = FMath::Clamp(AriaHonesty, 0, 100);
 	GConfig->GetBool(Section, TEXT("InspectNewItems"), bInspectNewItems, Ini);
+	GConfig->GetString(Section, TEXT("SeenHints"), SeenHints, Ini);
+
+	// Voice profile 2: A.R.I.A.'s warm feminine voice became the default. Move older settings over once;
+	// the player can still pick the male voice in Settings -> Audio afterwards.
+	int32 VoiceProfile = 0;
+	GConfig->GetInt(Section, TEXT("AriaVoiceProfile"), VoiceProfile, Ini);
+	if (VoiceProfile < 2)
+	{
+		if (AriaVoiceStyle == 0)
+		{
+			AriaVoiceStyle = 1;
+		}
+		Save();
+	}
 }
 
 void FMarsUserSettings::Save() const
@@ -67,7 +91,14 @@ void FMarsUserSettings::Save() const
 	GConfig->SetFloat(Section, TEXT("VoiceVolume"), VoiceVolume, Ini);
 	GConfig->SetFloat(Section, TEXT("MusicVolume"), MusicVolume, Ini);
 	GConfig->SetBool(Section, TEXT("Subtitles"), bSubtitles, Ini);
+	GConfig->SetInt(Section, TEXT("AriaVoiceStyle"), AriaVoiceStyle, Ini);
+	GConfig->SetInt(Section, TEXT("AriaVoiceProfile"), 2, Ini);
+	GConfig->SetInt(Section, TEXT("AriaVoiceRate"), AriaVoiceRate, Ini);
+	GConfig->SetInt(Section, TEXT("AriaChatter"), AriaChatter, Ini);
+	GConfig->SetInt(Section, TEXT("AriaHumour"), AriaHumour, Ini);
+	GConfig->SetInt(Section, TEXT("AriaHonesty"), AriaHonesty, Ini);
 	GConfig->SetBool(Section, TEXT("InspectNewItems"), bInspectNewItems, Ini);
+	GConfig->SetString(Section, TEXT("SeenHints"), *SeenHints, Ini);
 	GConfig->Flush(false, Ini);
 }
 
@@ -126,9 +157,11 @@ const TArray<FMarsBinding>& FMarsUserSettings::GetBindings()
 			Action(TEXT("Talk to A.R.I.A."), TEXT("TalkToAria")),
 			Action(TEXT("Wrist computer"), TEXT("WristDisplay")),
 			Action(TEXT("Nav waypoints on/off"), TEXT("Waypoints")),
+			Action(TEXT("Tactical map"), TEXT("Map")),
 			Action(TEXT("Helmet lamp"), TEXT("HelmetLamp")),
 			Action(TEXT("Inventory"), TEXT("Inventory")),
-			Action(TEXT("Shuttle landing gear"), TEXT("LandingGear")),
+			Action(TEXT("Rover headlights"), TEXT("LandingGear")),
+			Action(TEXT("Rover cab / chase view"), TEXT("CameraView")),
 			Action(TEXT("Toggle HUD"), TEXT("ToggleHUD")),
 			Action(TEXT("Pause menu"), TEXT("Pause")),
 		};
@@ -214,7 +247,7 @@ void FMarsUserSettings::ResetBindingsToDefaults(UWorld* World)
 		{ TEXT("Reload"), EKeys::R }, { TEXT("EquipSlot1"), EKeys::One }, { TEXT("EquipSlot2"), EKeys::Two }, { TEXT("EquipSlot3"), EKeys::Three },
 		{ TEXT("EquipSlot4"), EKeys::Four }, { TEXT("EquipSlot5"), EKeys::Five }, { TEXT("EquipSlot6"), EKeys::Six }, { TEXT("Holster"), EKeys::X },
 		{ TEXT("UseMedication"), EKeys::H }, { TEXT("UseO2Canister"), EKeys::Q }, { TEXT("DeployBeacon"), EKeys::B }, { TEXT("TalkToAria"), EKeys::T },
-		{ TEXT("WristDisplay"), EKeys::G }, { TEXT("Waypoints"), EKeys::N }, { TEXT("HelmetLamp"), EKeys::F }, { TEXT("Inventory"), EKeys::I }, { TEXT("LandingGear"), EKeys::L }, { TEXT("ToggleHUD"), EKeys::U }, { TEXT("Pause"), EKeys::Escape },
+		{ TEXT("WristDisplay"), EKeys::G }, { TEXT("Waypoints"), EKeys::N }, { TEXT("Map"), EKeys::M }, { TEXT("CameraView"), EKeys::V },{ TEXT("HelmetLamp"), EKeys::F }, { TEXT("Inventory"), EKeys::I }, { TEXT("LandingGear"), EKeys::L }, { TEXT("ToggleHUD"), EKeys::U }, { TEXT("Pause"), EKeys::Escape },
 	};
 	for (const FMarsBinding& B : GetBindings())
 	{

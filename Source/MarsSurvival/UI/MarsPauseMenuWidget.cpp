@@ -4,12 +4,12 @@
 #include "Base/CommRelayModule.h"
 #include "Base/MarsBaseModule.h"
 #include "Core/MarsGameMode.h"
+#include "Core/MarsLore.h"
 #include "Core/MarsSaveGame.h"
 #include "Core/MarsTutorialManager.h"
 #include "Core/MarsNarrativeDirector.h"
 #include "World/MarsEnvironmentSubsystem.h"
 #include "World/MarsBaseManager.h"
-#include "Core/MarsMissionDirector.h"
 #include "Player/EVASuitComponent.h"
 #include "Player/MarsCharacter.h"
 #include "Player/PlayerBiometricsComponent.h"
@@ -17,13 +17,15 @@
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "InputCoreTypes.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace
 {
 	const TCHAR* Label(int32 Item)
 	{
-		static const TCHAR* Names[] = { TEXT("RESUME"), TEXT("LOAD LAST SAVE"), TEXT("SETTINGS & CONTROLS"), TEXT("RESTART MISSION"), TEXT("QUIT TO MAIN MENU"), TEXT("QUIT TO DESKTOP") };
-		return Names[FMath::Clamp(Item, 0, 5)];
+		static const TCHAR* Names[] = { TEXT("RESUME"), TEXT("LOAD LAST SAVE"), TEXT("SETTINGS & CONTROLS"), TEXT("RESTART MISSION"), TEXT("QUIT TO MAIN MENU"), TEXT("QUIT TO DESKTOP"), TEXT("CONTINUE - FREE ROAM"), TEXT("PERSONNEL FILE") };
+		return Names[FMath::Clamp(Item, 0, 7)];
 	}
 
 	FString Clock(float Seconds)
@@ -38,6 +40,7 @@ void UMarsPauseMenuWidget::NativeConstruct()
 	Super::NativeConstruct();
 	SetIsFocusable(true);
 	SetVisibility(ESlateVisibility::Visible);
+	bShowPersonnel = FParse::Param(FCommandLine::Get(), TEXT("AutoPersonnel")); // dev capture
 }
 
 void UMarsPauseMenuWidget::Setup(bool bInMissionOver)
@@ -48,6 +51,10 @@ void UMarsPauseMenuWidget::Setup(bool bInMissionOver)
 	{
 		Items.Add(EItem::Resume);
 	}
+	else if (const AMarsGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AMarsGameMode>() : nullptr; GM && GM->IsVictory())
+	{
+		Items.Add(EItem::FreeRoam); // the campaign is over - the valley is not
+	}
 	const FString LastSlot = UMarsSaveGame::MostRecentSlot();
 	if (const UMarsSaveGame* Save = UMarsSaveGame::LoadSlot(LastSlot))
 	{
@@ -55,6 +62,7 @@ void UMarsPauseMenuWidget::Setup(bool bInMissionOver)
 		SaveInfo = FString::Printf(TEXT("%s  //  %s  //  %s"), *Save->Label, *Save->LocationName, *Save->Timestamp.ToString(TEXT("%H:%M:%S")));
 	}
 	Items.Add(EItem::Settings);
+	Items.Add(EItem::Personnel);
 	Items.Add(EItem::Restart);
 	Items.Add(EItem::QuitMenu);
 	Items.Add(EItem::QuitDesktop);
@@ -111,6 +119,8 @@ void UMarsPauseMenuWidget::Activate(int32 Index)
 	case EItem::Restart:     OnAction.Broadcast(EMarsPauseAction::Restart); break;
 	case EItem::QuitMenu:    OnAction.Broadcast(EMarsPauseAction::QuitToMenu); break;
 	case EItem::QuitDesktop: OnAction.Broadcast(EMarsPauseAction::QuitToDesktop); break;
+	case EItem::FreeRoam:    OnAction.Broadcast(EMarsPauseAction::ContinueFreeRoam); break;
+	case EItem::Personnel:   bShowPersonnel = !bShowPersonnel; break;
 	}
 }
 
@@ -130,7 +140,11 @@ FReply UMarsPauseMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const 
 	const int32 N = Items.Num();
 	if (Key == EKeys::Escape)
 	{
-		if (ArmedIndex != INDEX_NONE)
+		if (bShowPersonnel)
+		{
+			bShowPersonnel = false;
+		}
+		else if (ArmedIndex != INDEX_NONE)
 		{
 			ArmedIndex = INDEX_NONE;
 		}
@@ -138,6 +152,12 @@ FReply UMarsPauseMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const 
 		{
 			OnAction.Broadcast(EMarsPauseAction::Resume);
 		}
+		return FReply::Handled();
+	}
+	if (bShowPersonnel && (Key == EKeys::Enter || Key == EKeys::E))
+	{
+		bShowPersonnel = false;
+		Beep(1.0f);
 		return FReply::Handled();
 	}
 	if (Key == EKeys::Up || Key == EKeys::W) { Selected = (Selected + N - 1) % N; ArmedIndex = INDEX_NONE; Beep(1.2f); return FReply::Handled(); }
@@ -258,14 +278,11 @@ void UMarsPauseMenuWidget::PaintStatus(FSlateWindowElementList& Out, int32 Layer
 		Row(TEXT("STOCKS"), FString::Printf(TEXT("H2O %.0f L  FOOD %d  O2 %d  PARTS %d%s"), B.WaterLiters, B.FoodRations, B.O2Canisters, B.SpareParts,
 			B.bCraftingLocked ? TEXT("  [BIOPRINTER LOCKED]") : TEXT("")), B.bCraftingLocked ? Amber : Phosphor);
 	}
-	if (const UMarsMissionDirector* Ops = UMarsMissionDirector::Get(this))
-	{
-		Row(TEXT("ORBITAL OPS"), Ops->GetStatusLine(), Cyan);
-	}
 	if (Story)
 	{
-		Row(TEXT("CHAPTER"), Story->GetChapterTitle(), Amber);
-		Row(TEXT("DATA LOGS"), FString::Printf(TEXT("%d / 3 RECOVERED"), Story->GetLogTitles().Num()), Phosphor);
+		Row(TEXT("CAMPAIGN"), Story->GetChapterTitle(), Amber);
+		Row(TEXT("PROGRESS"), Story->IsFreeRoam() ? FString(TEXT("COMPLETE - FREE ROAM")) : FString::Printf(TEXT("BEAT %d / %d"), Story->GetStepIndex() + 1, Story->GetStepCount()), Phosphor);
+		Row(TEXT("DATA / AUDIO LOGS"), FString::Printf(TEXT("%d RECOVERED"), Story->GetLogTitles().Num()), Phosphor);
 	}
 	if (GM && GM->CommWindowMinutes > 0.0f)
 	{
@@ -317,7 +334,7 @@ void UMarsPauseMenuWidget::PaintStatus(FSlateWindowElementList& Out, int32 Layer
 	}
 	else if (Comm && !Comm->AreTransistorsInstalled())
 	{
-		Objective = FString::Printf(TEXT("Recover quantum transistors (%d/%d): one in the Storage crates, two at the crashed lander ~650 m out (follow beacon LANDER - its RTG leaks)."),
+		Objective = FString::Printf(TEXT("Recover quantum transistors (%d/%d): Storage cargo rack A, the R-3 black box at ALPHA and the core storage at the BETA drill rig."),
 			Comm->InstalledTransistors, Comm->RequiredTransistors);
 	}
 	else if (Comm && Comm->TransceiverIntegrity < 0.6f)
@@ -361,6 +378,46 @@ void UMarsPauseMenuWidget::PaintStatus(FSlateWindowElementList& Out, int32 Layer
 	// Save info
 	Text(Out, Layer + 2, Geo, SaveInfo.IsEmpty() ? TEXT("NO SAVE ON FILE  -  USE A MISSION LOG TERMINAL (STORAGE / MED-BAY)") : FString::Printf(TEXT("LAST SAVE: %s"), *SaveInfo),
 		FVector2D(X, Pos.Y + PanelSize.Y - 34.0f), Mono(8, 120), AmberDim * 1.6f);
+}
+
+void UMarsPauseMenuWidget::PaintPersonnel(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2D& Pos, const FVector2D& PanelSize) const
+{
+	using namespace MarsUI;
+	Box(Out, Layer, Geo, Pos, PanelSize, FLinearColor(0.012f, 0.014f, 0.012f, 0.92f));
+	Frame(Out, Layer + 1, Geo, Pos, PanelSize, AmberDim * 1.3f);
+	const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
+	const FString File = MarsLore::PersonnelFile(Story && Story->IsTruthRevealed());
+
+	// Fit the file to the panel: pick the largest font whose widest line fits.
+	TArray<FString> Lines;
+	File.ParseIntoArray(Lines, TEXT("\n"), false);
+	int32 FontSize = 11;
+	for (; FontSize > 7; --FontSize)
+	{
+		float Widest = 0.0f;
+		for (const FString& L : Lines)
+		{
+			Widest = FMath::Max(Widest, Measure(L, Mono(FontSize, 20)).X);
+		}
+		if (Widest < PanelSize.X - 44.0f && Lines.Num() * (FontSize + 7.0f) < PanelSize.Y - 70.0f)
+		{
+			break;
+		}
+	}
+	const FSlateFontInfo Font = Mono(FontSize, 20);
+	float Y = Pos.Y + 20.0f;
+	for (int32 i = 0; i < Lines.Num(); ++i)
+	{
+		const FString& L = Lines[i];
+		FLinearColor Col = FLinearColor(0.85f, 0.88f, 0.82f);
+		if (i == 0) { Col = Amber; }
+		else if (L.StartsWith(TEXT("DIRECTORATE ANNOTATION"))) { Col = Alarm; }
+		else if (L.StartsWith(TEXT("  [")) || L.StartsWith(TEXT("  \""))) { Col = Alarm * FLinearColor(1, 1, 1, 0.85f); }
+		else if (L == TEXT("BACKGROUND")) { Col = Amber; }
+		Text(Out, Layer + 2, Geo, L, FVector2D(Pos.X + 22.0f, Y), Font, Col);
+		Y += FontSize + 7.0f;
+	}
+	Text(Out, Layer + 2, Geo, TEXT("ESC / ENTER  CLOSE FILE"), FVector2D(Pos.X + 22.0f, Pos.Y + PanelSize.Y - 28.0f), Mono(8, 160), AmberDim * 1.6f);
 }
 
 int32 UMarsPauseMenuWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Geo, const FSlateRect& MyCullingRect,
@@ -407,8 +464,16 @@ int32 UMarsPauseMenuWidget::NativePaint(const FPaintArgs& Args, const FGeometry&
 		Text(Out, LayerId + 2, Geo, FString::Printf(TEXT("%s%s"), bSel ? TEXT("> ") : TEXT("  "), *L), P, Mono(15, 220), Col);
 	}
 
-	const FVector2D PanelSize(FMath::Min(Size.X * 0.42f, 620.0f), Size.Y * 0.66f);
-	PaintStatus(Out, LayerId + 3, Geo, FVector2D(Size.X * 0.92f - PanelSize.X, Size.Y * 0.14f), PanelSize);
+	if (bShowPersonnel)
+	{
+		const FVector2D FileSize(FMath::Min(Size.X * 0.56f, 860.0f), Size.Y * 0.74f);
+		PaintPersonnel(Out, LayerId + 3, Geo, FVector2D(Size.X * 0.95f - FileSize.X, Size.Y * 0.10f), FileSize);
+	}
+	else
+	{
+		const FVector2D PanelSize(FMath::Min(Size.X * 0.42f, 620.0f), Size.Y * 0.66f);
+		PaintStatus(Out, LayerId + 3, Geo, FVector2D(Size.X * 0.92f - PanelSize.X, Size.Y * 0.14f), PanelSize);
+	}
 
 	Text(Out, LayerId + 2, Geo, bMissionOver ? TEXT("W/S SELECT   ENTER CONFIRM") : TEXT("W/S SELECT   ENTER CONFIRM   ESC RESUME"),
 		FVector2D(Size.X * 0.08f, Size.Y * 0.90f), Mono(9, 200), AmberDim * 1.4f);

@@ -26,6 +26,22 @@ void AMarsHUD::SetHUDVisible(bool bVisible)
 	}
 }
 
+void AMarsHUD::ToggleMap()
+{
+	if (HUDWidget)
+	{
+		HUDWidget->ToggleMap();
+	}
+}
+
+void AMarsHUD::SetMapOpen(bool bOpen)
+{
+	if (HUDWidget)
+	{
+		HUDWidget->SetMapOpen(bOpen);
+	}
+}
+
 void AMarsHUD::ToggleMinimalHUD()
 {
 	if (HUDWidget)

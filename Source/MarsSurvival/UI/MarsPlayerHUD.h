@@ -37,18 +37,26 @@ private:
 	void PaintInspect(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const AMarsCharacter* C) const;
 	void PaintObjective(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo) const;
 	void PaintClock(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo) const;
-	void PaintOrbitOps(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const class AMarsReconShuttle* Shuttle) const;
+	void PaintAudioLog(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo) const;
 	void PaintWaypoint(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo) const;
 	void PaintSleep(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const AMarsCharacter* C) const;
-	void PaintCockpit(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const class AMarsReconShuttle* Shuttle) const;
+	void PaintCockpit(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const class AMarsTrackedRover* Rover) const;
+	void PaintDestinations(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo) const;
+	void PaintMap(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo) const;
 
 public:
 	/** Minimal UI (toggle key): hides bars, belt and readouts; keeps prompts, alarms and subtitles. */
 	void SetMinimal(bool bInMinimal) { bMinimal = bInMinimal; }
 	bool IsMinimal() const { return bMinimal; }
 
+	/** Tactical map overlay (M): Ares-IV, every survey site, the objective and you. */
+	void ToggleMap() { bMapOpen = !bMapOpen; }
+	void SetMapOpen(bool bOpen) { bMapOpen = bOpen; }
+	bool IsMapOpen() const { return bMapOpen; }
+
 private:
 	bool bMinimal = false;
+	bool bMapOpen = false;
 
 public:
 	/** Dot-matrix icon (0 suit, 1 radiation, 2 medical, 3 wrench). */

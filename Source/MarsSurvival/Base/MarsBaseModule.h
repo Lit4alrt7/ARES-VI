@@ -102,6 +102,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Mars Module|State")
 	bool IsBreached() const { return bCatastrophicBreach; }
+	/** Make the ceiling light stutter for a while (scripted scares). */
+	void ForceFlicker(float Seconds) { ForcedFlickerTime = FMath::Max(ForcedFlickerTime, Seconds); }
 
 	UFUNCTION(BlueprintPure, Category = "Mars Module|State")
 	bool IsPointInside(const FVector& WorldLocation, float MarginCm = 0.0f) const;
@@ -182,6 +184,26 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Shell")
 	TObjectPtr<UStaticMeshComponent> WindowGlass;
 
+	/** Extra slab strips around a ceiling / floor opening (stairwell, ladder chute). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Shell")
+	TObjectPtr<UStaticMeshComponent> CeilingB;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Shell")
+	TObjectPtr<UStaticMeshComponent> CeilingC;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Shell")
+	TObjectPtr<UStaticMeshComponent> CeilingD;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Shell")
+	TObjectPtr<UStaticMeshComponent> FloorB;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Shell")
+	TObjectPtr<UStaticMeshComponent> FloorC;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Shell")
+	TObjectPtr<UStaticMeshComponent> FloorD;
+
+	/** Sill and pane of an end-wall (+X) viewport. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Shell")
+	TObjectPtr<UStaticMeshComponent> FrontSill;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Shell")
+	TObjectPtr<UStaticMeshComponent> WindowGlassFront;
+
 	/** Diegetic stencil signage mounted above each doorway (interior side). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Signage")
 	TObjectPtr<UTextRenderComponent> SignFront;
@@ -239,6 +261,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mars Module|Layout")
 	float RightDoorwayOffset = 0.0f;
 
+	/** Size of the +Y side doorway when it differs from SideDoorwaySize (zero = same; e.g. a small vent opening). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mars Module|Layout")
+	FVector2D RightDoorwaySize = FVector2D::ZeroVector;
+
+	/** Size of the +X end doorway when it differs from DoorwaySize (zero = same; e.g. a small vent opening). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mars Module|Layout")
+	FVector2D FrontDoorwaySize = FVector2D::ZeroVector;
+
 	/** Reinforced viewport window in the -Y wall (ignored if that wall has a doorway). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mars Module|Layout")
 	bool bLeftWindow = false;
@@ -246,6 +276,29 @@ public:
 	/** Window width x height (cm) and sill height. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mars Module|Layout")
 	FVector WindowSize = FVector(260.0f, 120.0f, 100.0f);
+
+	/** Viewport in the +X end wall instead of a doorway (uses WindowSize; observation decks). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mars Module|Layout")
+	bool bFrontWindow = false;
+
+	/** Rectangular opening in the ceiling slab (stairwell / ladder chute up to the next floor). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mars Module|Layout")
+	bool bCeilingOpening = false;
+
+	/** Ceiling opening: X, Y = centre, Z, W = size along X and Y (local cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mars Module|Layout")
+	FVector4 CeilingOpeningRect = FVector4(0.0f, 0.0f, 200.0f, 120.0f);
+
+	/** Rectangular opening in the floor slab (the top of a stairwell / chute from the floor below). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mars Module|Layout")
+	bool bFloorOpening = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mars Module|Layout")
+	FVector4 FloorOpeningRect = FVector4(0.0f, 0.0f, 200.0f, 120.0f);
+
+	/** Glass roof (garden domes): the ceiling slab is a translucent pane that lets the daylight in. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mars Module|Layout")
+	bool bGlassCeiling = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mars Module|Layout")
 	TSoftObjectPtr<UMaterialInterface> ShellMaterial;
@@ -473,4 +526,5 @@ protected:
 	bool bIsDecompressing = false;
 	bool bPressureCriticalLatched = false;
 	float LightFlickerTimer = 0.0f;
+	float ForcedFlickerTime = 0.0f;
 };

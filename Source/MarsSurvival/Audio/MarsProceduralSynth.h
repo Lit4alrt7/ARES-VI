@@ -27,7 +27,16 @@ enum class EMarsSynthEvent : uint8
 	SealantHiss,
 	LeakBurst,
 	PhantomShriek,
-	ShuttleRumble
+	ShuttleRumble,
+	WetClicks,
+	HelmetRasp,
+	DreadDrone,
+	DoorSlide,
+	DoorSlam,
+	BreachWhistle,
+	BreachAlarm,
+	HydraulicSqueak,
+	DrillGrind
 };
 
 /** One unit of A.R.I.A.'s synthetic speech. */
@@ -67,6 +76,13 @@ public:
 	void SetHum(float Gain, float PowerFraction)  { HumGain.store(Gain); HumPower.store(PowerFraction); }
 	void SetLeak(float Gain)                      { LeakGain.store(Gain); }
 	void SetWind(float Gain)                      { WindGain.store(Gain); }
+	/** Tracked rover: overall gain, motor rpm 0..1, track link impacts per second, 0..1 inside the cab (muffled). */
+	void SetRover(float Gain, float Rpm01, float ClanksPerSecond, float Interior01) { RoverGain.store(Gain); RoverRpm.store(Rpm01); RoverClank.store(ClanksPerSecond); RoverInterior.store(Interior01); }
+	/**
+	 * Rover core drill, continuous: Spin01 = motor command (0 stops, the head spins down), Load01 = how hard the
+	 * bit is biting (0 = spinning free in the air, 1 = buried in frozen regolith), Interior01 as for SetRover.
+	 */
+	void SetDrill(float Spin01, float Load01, float Interior01) { DrillSpin.store(Spin01); DrillLoad.store(Load01); DrillInterior.store(Interior01); }
 	void SetMasterGain(float Gain)                { MasterGain.store(Gain); }
 	/** Player volume buses (settings menu), 0..1. */
 	void SetBusGains(float Sfx, float Ambient, float Voice, float Music) { SfxBus.store(Sfx); AmbientBus.store(Ambient); VoiceBus.store(Voice); MusicBus.store(Music); }
@@ -95,7 +111,15 @@ public:
 	void GetMusicBands(float OutBands[8]) const;
 
 	// ---- Speech ----
+	/** Classic formant voice (fallback / "classic synth" setting). */
 	void QueueSpeech(TArray<FMarsPhoneme>&& Phonemes);
+	/**
+	 * Rendered speech (mono -1..1 at SourceRate). Radio01: 0 = studio-clean, 1 = band-limited transmission.
+	 * Warmth01: a close, warm voice in the room - fuller low-mids, softened top, a touch of early reflections.
+	 */
+	void QueueSpeechPCM(TArray<float>&& Mono, int32 SourceRate, float Radio01, float Warmth01 = 0.0f);
+	/** Cut whatever is being said. */
+	void StopSpeech();
 	bool IsSpeaking() const { return bSpeaking.load(); }
 	float GetSpeechLevel() const { return SpeechLevel.load(); }
 
@@ -116,6 +140,10 @@ private:
 		float Phase2 = 0.0f;
 		float Lp = 0.0f, Lp2 = 0.0f, Hp = 0.0f, Band = 0.0f, Low = 0.0f;
 		uint32 Seed = 1;
+		/** Playback speed of this one-shot (pitch and length together, like an object struck a little differently). */
+		float Rate = 1.0f;
+		/** Per-trigger random 0..1 that picks timbre variants (heel/toe timing, scuffs, ring partials). */
+		float Var = 0.0f;
 	};
 
 	struct FComb
@@ -139,6 +167,7 @@ private:
 	void RenderMusic(float& OutL, float& OutR, float Dt);
 	float RenderProceduralTheme(float Dt, float& OutR);
 	float RenderSpeech(float Dt);
+	float RenderSpeechPCM(float Dt);
 	float RenderBeat(float Dt);
 
 	// Audio-thread state
@@ -150,6 +179,11 @@ private:
 	float LeakHpPrev = 0.0f, LeakHpOut = 0.0f, LeakLp = 0.0f;
 	float BreathLp = 0.0f, BreathBand = 0.0f, BreathLow = 0.0f;
 	float FanLp = 0.0f, ClickEnv = 0.0f, ClickPhase = 0.0f, StaticEnv = 0.0f;
+	// Station life under the hum: slow airflow drift, a second fan, thermal ticks in the ducts, distant clunks.
+	float AmbDrift = 0.0f, AmbDriftTarget = 0.0f, AmbDriftTimer = 0.0f;
+	float FanBandLow = 0.0f, FanBandBand = 0.0f;
+	float TickTimer = 4.0f, TickEnv = 0.0f, TickFreq = 2400.0f, TickPan = 0.0f, TickLow = 0.0f, TickBand = 0.0f;
+	float ClunkTimer = 22.0f, ClunkEnv = 0.0f, ClunkPhase = 0.0f, ClunkFreq = 60.0f, ClunkPan = 0.0f, ClunkLp = 0.0f;
 	float SmoothHeart = 0.0f, SmoothBreath = 0.0f, SmoothTin = 0.0f, SmoothHum = 0.0f, SmoothLeak = 0.0f, SmoothWind = 0.0f;
 
 	// Music
@@ -181,6 +215,18 @@ private:
 	float KickPhase = 0.0f;
 	float SpeechEnvFollow = 0.0f;
 
+	// Rendered (text-to-speech) speech
+	TArray<float> SpeechPCM;
+	double SpeechPCMPos = 0.0;
+	double SpeechPCMStep = 0.5;
+	float SpeechRadio = 0.25f;
+	float SpeechWarmth = 0.0f;
+	float PcmHp = 0.0f, PcmHpPrev = 0.0f, PcmLp = 0.0f, PcmLp2 = 0.0f;
+	float PcmLowBody = 0.0f, PcmSoftTop = 0.0f;
+	TArray<float> PcmRoom;       // early-reflection delay line for the warm voice
+	int32 PcmRoomPos = 0;
+	float PcmTime = 0.0f, PcmTail = 0.0f;
+
 	// Game -> audio parameters
 	std::atomic<float> HeartBpm{ 75.0f };
 	std::atomic<float> HeartGain{ 0.0f };
@@ -195,6 +241,20 @@ private:
 	std::atomic<float> HumPower{ 1.0f };
 	std::atomic<float> LeakGain{ 0.0f };
 	std::atomic<float> WindGain{ 0.0f };
+	std::atomic<float> RoverGain{ 0.0f };
+	std::atomic<float> RoverRpm{ 0.0f };
+	std::atomic<float> RoverClank{ 0.0f };
+	std::atomic<float> RoverInterior{ 0.0f };
+	float SmoothRover = 0.0f, SmoothRpm = 0.0f, RoverPhaseA = 0.0f, RoverPhaseB = 0.0f, RoverPhaseC = 0.0f, RoverPulse = 0.0f;
+	float ClankTimer = 0.0f, ClankEnv = 0.0f, ClankPhase = 0.0f, ClankFreq = 1400.0f, RoverLp = 0.0f, RoverLp2 = 0.0f, RoverNoiseLp = 0.0f;
+	float ClankLow = 0.0f, ClankBand = 0.0f;
+	std::atomic<float> DrillSpin{ 0.0f };
+	std::atomic<float> DrillLoad{ 0.0f };
+	std::atomic<float> DrillInterior{ 0.0f };
+	float DrSpin = 0.0f, DrLoad = 0.0f, DrBite = 0.0f, DrBiteTarget = 0.0f, DrBiteTimer = 0.0f;
+	float DrMotorPhase = 0.0f, DrGearPhase = 0.0f, DrRotPhase = 0.0f, DrThudPhase = 0.0f;
+	float DrGritLow = 0.0f, DrGritBand = 0.0f, DrChipLow = 0.0f, DrChipBand = 0.0f, DrChipEnv = 0.0f, DrChipFreq = 2000.0f;
+	float DrRumble = 0.0f, DrOutLp = 0.0f, DrOutLp2 = 0.0f;
 	std::atomic<float> MasterGain{ 0.8f };
 	std::atomic<float> SfxBus{ 1.0f };
 	std::atomic<float> AmbientBus{ 0.8f };

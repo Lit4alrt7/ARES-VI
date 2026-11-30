@@ -63,6 +63,8 @@ void UPlayerBiometricsComponent::UpdateBiometrics(float DeltaTime, bool bIsInDus
 	UpdateCardiovascular(DeltaTime);
 	UpdateDiseaseStage(DeltaTime);
 	UpdateHallucinationCascade(DeltaTime);
+	HoursSinceTreatment += GameHours;
+	ShockFlash = FMath::Max(ShockFlash - DeltaTime * 0.35f, 0.0f);
 	PsychosomaticTrauma = FMath::Max(PsychosomaticTrauma - GameHours * (AntitoxinRemainingHours > 0.0f ? 0.25f : 0.06f), 0.0f);
 	TryTriggerPhantom(DeltaTime);
 	CheckCriticalThresholds(DeltaTime);
@@ -588,11 +590,21 @@ void UPlayerBiometricsComponent::ApplyPsychosomaticShock(float Amount)
 	PanicLevel = Saturate01(PanicLevel + Amount);
 	HeartRateBpm = FMath::Min(HeartRateBpm + 45.0f * Amount, 195.0f);
 	PsychosomaticTrauma = Saturate01(PsychosomaticTrauma + Amount * 0.35f);
+	ShockFlash = 1.0f;
 	NotifyStartle(1.0f);
 	if (PsychosomaticTrauma >= 1.0f)
 	{
 		Die(TEXT("Cardiac arrest - psychosomatic shock (untreated neuro-toxicosis)"));
 	}
+}
+
+float UPlayerBiometricsComponent::GetNeglect01() const
+{
+	// Untreated symptoms count immediately; being symptomatic and skipping treatment for hours counts too.
+	const bool bSymptomatic = GetStageIndex() >= 1 || MethemoglobinPercentage > 5.0f || ExtremophileBioLoad > 0.2f
+		|| SleepDeprivation > 0.5f || RadiationInjuryMsv > 100.0f;
+	const float Skipped = bSymptomatic ? Saturate01((HoursSinceTreatment - 6.0f) / 18.0f) * 0.85f : 0.0f;
+	return FMath::Max(GetUntreatedSeverity(), Skipped);
 }
 
 float UPlayerBiometricsComponent::GetUntreatedSeverity() const

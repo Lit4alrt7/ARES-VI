@@ -68,6 +68,8 @@ public:
 
 	/** 0..1 glitch amount from the player's disease stage / hallucination. */
 	static float GetPlayerGlitchAmount(const UObject* WorldContext);
+	/** The light a screen of this colour spills into the room: a hint of the colour, mostly warm white. */
+	static FLinearColor ScreenSpill(const FLinearColor& ScreenColor);
 
 protected:
 	virtual void BeginPlay() override;
@@ -249,6 +251,11 @@ public:
 protected:
 	virtual FString GetScreenText() const override;
 private:
+	/** The crate is unpacked (latches, seal, core lifted out): run the assay on what was in it. */
+	void AnalyseCrate(AMarsCharacter* C, EMarsItemType Item);
+	/** Samples carried in the inventory (cultures, rocks, regolith, legacy loose cores). */
+	void AnalyseLoose(AMarsCharacter* C);
+
 	int32 FindingsIndex = 0;
 };
 
@@ -281,7 +288,11 @@ private:
 
 // ---------------------------------------------------------------- SEC-05 Med-Bay
 
-/** Biometric diagnostic scanner bed. E = full scan + staging. Hold E (4 s) = emergency stabilisation. */
+/**
+ * Biometric diagnostic scanner bed. E = check-up (the scanner task, then the full diagnostic).
+ * Hold E (4 s) = emergency stabilisation. A tap waits a moment before opening the task, so a hold is
+ * never swallowed by it; in stage 4 the scan is skipped and the diagnostic shows at once.
+ */
 UCLASS(Blueprintable)
 class MARSSURVIVAL_API ADiagnosticScannerBed : public AMarsStationBase
 {
@@ -296,8 +307,12 @@ protected:
 	virtual FString GetScreenText() const override;
 	virtual int32 GetScreenStatus() const override;
 private:
+	void OpenScanTask(AMarsCharacter* C);
+
 	float HoldTime = 0.0f;
 	float IdleTime = 0.0f;
+	float PendingScan = -1.0f;   // >= 0: a tap is waiting to become a scan (unless E stays held)
+	TWeakObjectPtr<AMarsCharacter> PendingCrew;
 };
 
 /** Pharmaceutical bioprinter. E = select recipe, hold E (1 s) = print / collect. */

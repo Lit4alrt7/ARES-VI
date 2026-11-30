@@ -39,8 +39,28 @@ public:
 	/** Corner / doorway peeker: half-hidden behind a jamb, vanishes the moment it is looked at or lit. */
 	void InitPeeker(APawn* InViewer, float InIntensity, const FVector& LeanDirection);
 
+	/** Exists only for security cameras (bVisibleInSceneCaptureOnly): stands still and stares at the lens. */
+	void InitFeedGhost(const FVector& LensLocation, float Seconds);
+
+	/** Crawls out of a ceiling vent upside down, down the wall, then stalks the crew member. */
+	void InitVentCrawler(APawn* InViewer, float InIntensity, const FVector& CeilingPoint, const FVector& FloorPoint);
+
+	/** A stalker that only moves while you are not looking - and lunges when it reaches you. */
+	void InitStalker(APawn* InViewer, float InIntensity);
+
+	/**
+	 * Vent ambush: hunched in a maintenance shaft (scaled to fit a 1.35 m duct), eyes on you, daring you to shoot.
+	 * Look away and it is closer; wait and it lunges. Its strike is psychosomatic; a round through it dissolves it.
+	 */
+	void InitVentAmbush(APawn* InViewer, float InIntensity);
+
+	/** Standing in the rover's path in the dark; gone when the headlights reach it. */
+	void InitRoadGhost(APawn* InViewer, float Seconds);
+
 	UFUNCTION(BlueprintPure, Category = "Phantom")
 	bool IsDissolving() const { return State == EState::Collapsing; }
+
+	bool IsFeedGhost() const { return State == EState::FeedGhost; }
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Phantom")
 	float StalkSpeed = 70.0f;
@@ -52,7 +72,7 @@ public:
 	float StareBeforeLungeSeconds = 2.4f;
 
 private:
-	enum class EState : uint8 { Stalking, Staring, Lunging, Vanishing, Collapsing, Peeking };
+	enum class EState : uint8 { Stalking, Staring, Lunging, Vanishing, Collapsing, Peeking, Scuttling, FeedGhost, Crawling, RoadGhost };
 
 	void BuildCreature();
 	void SpawnAsh();
@@ -66,6 +86,9 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> EyeParts;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> BodyParts;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> AshParts;
+	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> TwitchParts;
+	TArray<FRotator> TwitchBase;
+	FVector FeedLens = FVector::ZeroVector;
 	TArray<FVector> AshVelocity;
 
 	TWeakObjectPtr<APawn> Viewer;
@@ -78,4 +101,10 @@ private:
 	FVector PeekBase = FVector::ZeroVector;
 	bool IsViewerLookingDirectly(float CosAngle) const;
 	FVector StalkDir = FVector::ForwardVector;
+	FVector CrawlFrom = FVector::ZeroVector;
+	FVector CrawlTo = FVector::ZeroVector;
+	float UnwatchedTime = 0.0f;
+	bool bStalker = false;
+	bool bAshSpawned = false;
+	void Strike();
 };

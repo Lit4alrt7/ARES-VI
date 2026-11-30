@@ -9,8 +9,8 @@
 namespace MarsTime
 {
 	constexpr float SecondsPerHour = 3600.0f;
-	constexpr float SolLengthHours = 24.0f;      // game clock: 1 Sol = 24 real minutes at TimeScale 60
-	constexpr float DefaultTimeScale = 60.0f;   // 1 real second = 1 game minute
+	constexpr float SolLengthHours = 24.0f;      // game clock: 1 Sol = 60 real minutes at TimeScale 24 (the waking day is ~35-40 min)
+	constexpr float DefaultTimeScale = 24.0f;   // 1 real second = 24 game seconds (12-Sol campaign pacing)
 
 	/** Game seconds per real second (from UMarsEnvironmentSubsystem when present). */
 	MARSSURVIVAL_API float GetTimeScale(const UObject* WorldContextObject);

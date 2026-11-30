@@ -95,19 +95,33 @@ public:
 	int32 PowerRoute = 0;
 
 	UPROPERTY()
-	int32 MissionsCompleted = 0;
+	bool bFreeRoam = false;
 
 	UPROPERTY()
-	bool bHasShuttle = false;
+	TArray<FName> StoryEvents;
 
 	UPROPERTY()
-	FTransform ShuttleTransform;
+	bool bHasRover = false;
 
 	UPROPERTY()
-	float ShuttleBatteryWh = 9000.0f;
+	FTransform RoverTransform;
 
 	UPROPERTY()
-	float ShuttleO2Liters = 4000.0f;
+	float RoverBatteryWh = 24000.0f;
+
+	UPROPERTY()
+	float RoverO2Liters = 5000.0f;
+
+	UPROPERTY()
+	TArray<FMarsInventorySlot> RoverCargo;
+
+	/** RV-1 subsystem wear (tread L/R, suspension, drill, battery, hull). */
+	UPROPERTY()
+	TArray<float> RoverWear;
+
+	/** Layout version of the story step list (2 = wreck missions inserted). Older saves are remapped on load. */
+	UPROPERTY()
+	int32 StoryVersion = 0;
 
 	UPROPERTY()
 	bool bEmShield = false;

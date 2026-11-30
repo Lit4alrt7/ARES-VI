@@ -1,4 +1,5 @@
 #include "Equipment/MarsBullet.h"
+#include "Core/MarsHints.h"
 
 #include "Equipment/MarsImpactFX.h"
 #include "Audio/MarsAudioManager.h"
@@ -7,6 +8,8 @@
 #include "EngineUtils.h"
 #include "Player/MarsCharacter.h"
 #include "Props/MarsPropBuilder.h"
+#include "World/MarsHullBreach.h"
+#include "World/MarsStationSubsystem.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/DamageType.h"
@@ -41,6 +44,10 @@ void AMarsBullet::Launch(const FVector& Direction, float SpeedCmPerSecond, float
 {
 	Velocity = Direction.GetSafeNormal() * SpeedCmPerSecond;
 	Damage = InDamage;
+	if (const UMarsStationSubsystem* Station = GetWorld()->GetSubsystem<UMarsStationSubsystem>())
+	{
+		bStartedIndoors = Station->FindModuleContainingPoint(GetActorLocation()) != nullptr;
+	}
 	InstigatorController = InInstigatorController;
 	IgnoredActor = InIgnoredActor;
 	SetActorRotation(Velocity.Rotation());
@@ -84,11 +91,28 @@ void AMarsBullet::Tick(float DeltaTime)
 		{
 			AMarsImpactFX::Spawn(GetWorld(), It->GetActorLocation() + FVector(0, 0, 90.0f), -Velocity.GetSafeNormal(), EMarsImpactType::PhantomAsh);
 			It->Awaken();
+			bPassedPhantom = true;
 		}
 	}
 
 	FHitResult Hit;
-	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params))
+	bool bHitSomething = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+	// A round fired at a hallucination does not stop on anything imaginary - and inside the station it
+	// finds the pressure hull: furniture and fittings in the way do not save you (they are thin shells).
+	const UMarsStationSubsystem* Station = GetWorld()->GetSubsystem<UMarsStationSubsystem>();
+	for (int32 Skip = 0; bPassedPhantom && bHitSomething && Skip < 6; ++Skip)
+	{
+		AActor* HitActor = Hit.GetActor();
+		const bool bIndoors = bStartedIndoors || (Station && Station->FindModuleContainingPoint(Hit.ImpactPoint));
+		if (!HitActor || HitActor->IsA<AMarsBaseModule>() || !bIndoors)
+		{
+			break;
+		}
+		AMarsImpactFX::Spawn(GetWorld(), Hit.ImpactPoint, Hit.ImpactNormal, EMarsImpactType::Metal);
+		Params.AddIgnoredActor(HitActor);
+		bHitSomething = GetWorld()->LineTraceSingleByChannel(Hit, Hit.ImpactPoint, End + (End - Start).GetSafeNormal() * 2000.0f, ECC_Visibility, Params);
+	}
+	if (bHitSomething)
 	{
 		bHasHit = true;
 		SetActorLocation(Hit.ImpactPoint + Hit.ImpactNormal * 5.0f);
@@ -103,6 +127,20 @@ void AMarsBullet::Tick(float DeltaTime)
 		if (AActor* HitActor = Hit.GetActor())
 		{
 			UGameplayStatics::ApplyPointDamage(HitActor, Damage, Velocity.GetSafeNormal(), Hit, InstigatorController.Get(), this, UDamageType::StaticClass());
+
+			// Every round that reaches the pressure hull leaves a real, whistling breach.
+			if (AMarsBaseModule* Module = Cast<AMarsBaseModule>(HitActor))
+			{
+				AMarsHullBreach::SpawnAt(GetWorld(), Module, Hit.ImpactPoint, Hit.ImpactNormal);
+				MarsHints::Trigger(this, TEXT("BreachShot"));   // first time only: A.R.I.A. talks you through sealing it
+				if (bPassedPhantom)
+				{
+					if (AMarsCharacter* Shooter = Cast<AMarsCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+					{
+						Shooter->ShowNotification(FText::FromString(TEXT("!! HULL BREACH - THE ROUND WENT STRAIGHT THROUGH IT. SEAL THE HOLE (WELDER, 2) !!")), 4.0f);
+					}
+				}
+			}
 
 			if (const AMarsCharacter* Player = Cast<AMarsCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 			{

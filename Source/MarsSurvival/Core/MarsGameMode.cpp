@@ -5,6 +5,12 @@
 #include "Core/MarsHUD.h"
 #include "Core/MarsSaveGame.h"
 #include "UI/MarsInventoryWidget.h"
+#include "UI/MarsArcadeWidget.h"
+#include "UI/MarsAriaTerminalWidget.h"
+#include "UI/MarsCctvWidget.h"
+#include "UI/MarsEpilogueWidget.h"
+#include "UI/MarsMinigameWidget.h"
+#include "Stations/MarsCctvBank.h"
 #include "Base/MarsBaseModule.h"
 #include "Core/MarsNarrativeDirector.h"
 #include "World/MarsWaypointTrail.h"
@@ -87,12 +93,52 @@ void AMarsGameMode::BeginPlay()
 		}));
 	}
 
+	// Dev capture: "-DevCmdAt=6 -DevCmd=MarsSetStage 3|MarsSpawnPhantom" runs console commands at N seconds.
+	// Further batches: "-DevCmd2At=8 -DevCmd2=..." and "-DevCmd3At=..." (e.g. teleport first, then use).
+	for (const TCHAR* Suffix : { TEXT(""), TEXT("2"), TEXT("3") })
+	{
+		float DevAt = -1.0f;
+		FString DevCmds;
+		if (FParse::Value(FCommandLine::Get(), *FString::Printf(TEXT("DevCmd%sAt="), Suffix), DevAt) &&
+			FParse::Value(FCommandLine::Get(), *FString::Printf(TEXT("DevCmd%s="), Suffix), DevCmds, false))
+		{
+			FTimerHandle DevHandle;
+			GetWorldTimerManager().SetTimer(DevHandle, FTimerDelegate::CreateWeakLambda(this, [this, DevCmds]()
+			{
+				TArray<FString> Cmds;
+				DevCmds.ParseIntoArray(Cmds, TEXT("|"));
+				if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+				{
+					for (const FString& Cmd : Cmds)
+					{
+						PC->ConsoleCommand(Cmd.Replace(TEXT("_"), TEXT(" ")), true);
+					}
+				}
+			}), DevAt, false);
+		}
+	}
+
 	// Dev capture: "-AutoInventoryAt=8" opens the inventory screen after N seconds.
 	float AutoInvAt = -1.0f;
 	if (FParse::Value(FCommandLine::Get(), TEXT("AutoInventoryAt="), AutoInvAt) && AutoInvAt > 0.0f)
 	{
 		FTimerHandle InvHandle;
 		GetWorldTimerManager().SetTimer(InvHandle, FTimerDelegate::CreateWeakLambda(this, [this]() { ToggleInventory(); }), AutoInvAt, false);
+	}
+
+	// Dev capture: "-AutoRecAt=6" opens the rec console after N seconds ("-AutoRecPlay" also starts a run).
+	float AutoRecAt = -1.0f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("AutoRecAt="), AutoRecAt) && AutoRecAt > 0.0f)
+	{
+		FTimerHandle RecHandle;
+		GetWorldTimerManager().SetTimer(RecHandle, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			OpenRecConsole();
+			if (RecConsole && FParse::Param(FCommandLine::Get(), TEXT("AutoRecPlay")))
+			{
+				RecConsole->DevStartRun();
+			}
+		}), AutoRecAt, false);
 	}
 
 	// Dev capture: "-AutoPauseAt=12" opens the pause menu after N real seconds.
@@ -295,9 +341,17 @@ void AMarsGameMode::Tick(float DeltaSeconds)
 		if (EndMenuDelay > 0.0f)
 		{
 			EndMenuDelay -= DeltaSeconds;
-			if (EndMenuDelay <= 0.0f && !PauseMenu)
+			if (EndMenuDelay <= 0.0f && !PauseMenu && !Epilogue)
 			{
-				ShowPauseMenu(true);
+				// A won campaign earns its epilogue before the end menu.
+				if (bVictory && !bEpilogueShown)
+				{
+					ShowEpilogue();
+				}
+				else
+				{
+					ShowPauseMenu(true);
+				}
 			}
 		}
 		return;
@@ -347,6 +401,11 @@ void AMarsGameMode::EndMission(bool bInVictory, const FString& Reason)
 	bMissionOver = true;
 	bVictory = bInVictory;
 	EndReason = Reason;
+	CloseAriaTerminal();
+	if (RecConsole)
+	{
+		CloseRecConsole();
+	}
 	UE_LOG(LogMarsSurvival, Log, TEXT("MISSION %s: %s"), bVictory ? TEXT("SUCCESS") : TEXT("FAILURE"), *Reason);
 	OnMissionEnded.Broadcast(bVictory, Reason);
 	EndMenuDelay = 6.0f;
@@ -402,6 +461,252 @@ void AMarsGameMode::CloseInventory()
 	}
 }
 
+bool AMarsGameMode::IsPanelOpen() const
+{
+	return Splash || Briefing || PauseMenu || InventoryScreen || RecConsole || AriaTerminal || Epilogue || CctvScreen || Minigame;
+}
+
+void AMarsGameMode::RestoreGameInput()
+{
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		if (!IsPanelOpen())
+		{
+			PC->SetInputMode(FInputModeGameOnly());
+			PC->bShowMouseCursor = false;
+		}
+		if (AMarsHUD* Hud = Cast<AMarsHUD>(PC->GetHUD()))
+		{
+			Hud->SetHUDVisible(true);
+		}
+	}
+}
+
+void AMarsGameMode::OpenCctv(AMarsCctvBank* Bank)
+{
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	if (!Bank || !PC || IsPanelOpen() || bMissionOver)
+	{
+		return;
+	}
+	CctvScreen = CreateWidget<UMarsCctvWidget>(PC, UMarsCctvWidget::StaticClass());
+	if (!CctvScreen)
+	{
+		return;
+	}
+	CctvScreen->OnClosed.AddUObject(this, &AMarsGameMode::CloseCctv);
+	CctvScreen->AddToViewport(111);
+	CctvScreen->SetBank(Bank);
+	if (AMarsHUD* Hud = Cast<AMarsHUD>(PC->GetHUD()))
+	{
+		Hud->SetMapOpen(false);
+		Hud->SetHUDVisible(false);
+	}
+	FInputModeUIOnly Mode;
+	Mode.SetWidgetToFocus(CctvScreen->TakeWidget());
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
+	PC->SetInputMode(Mode);
+	PC->bShowMouseCursor = true;
+}
+
+void AMarsGameMode::CloseCctv()
+{
+	if (!CctvScreen)
+	{
+		return;
+	}
+	CctvScreen->RemoveFromParent();
+	CctvScreen = nullptr;
+	RestoreGameInput();
+}
+
+void AMarsGameMode::OpenMinigame(EMarsMinigame Game, const FString& Title, TFunction<void(bool)> OnDone)
+{
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	if (!PC || IsPanelOpen() || bMissionOver)
+	{
+		return;
+	}
+	Minigame = CreateWidget<UMarsMinigameWidget>(PC, UMarsMinigameWidget::StaticClass());
+	if (!Minigame)
+	{
+		return;
+	}
+	MinigameDone = MoveTemp(OnDone);
+	Minigame->Setup(Game, Title);
+	Minigame->SetAutoPlay(FParse::Param(FCommandLine::Get(), TEXT("AutoMinigame")));
+	Minigame->OnFinished.AddUObject(this, &AMarsGameMode::FinishMinigame);
+	Minigame->AddToViewport(113);
+	if (AMarsHUD* Hud = Cast<AMarsHUD>(PC->GetHUD()))
+	{
+		Hud->SetMapOpen(false);
+	}
+	FInputModeUIOnly Mode;
+	Mode.SetWidgetToFocus(Minigame->TakeWidget());
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
+	PC->SetInputMode(Mode);
+	PC->bShowMouseCursor = true;
+}
+
+void AMarsGameMode::FinishMinigame(bool bSuccess)
+{
+	if (Minigame)
+	{
+		Minigame->RemoveFromParent();
+		Minigame = nullptr;
+	}
+	RestoreGameInput();
+	TFunction<void(bool)> Done = MoveTemp(MinigameDone);
+	MinigameDone = nullptr;
+	if (Done)
+	{
+		Done(bSuccess);
+	}
+}
+
+void AMarsGameMode::OpenAriaTerminal()
+{
+	if (IsPanelOpen() || bMissionOver)
+	{
+		return;
+	}
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	if (!PC || !PC->GetPawn())
+	{
+		return;
+	}
+	AriaTerminal = CreateWidget<UMarsAriaTerminalWidget>(PC, UMarsAriaTerminalWidget::StaticClass());
+	if (!AriaTerminal)
+	{
+		return;
+	}
+	AriaTerminal->OnClosed.AddUObject(this, &AMarsGameMode::CloseAriaTerminal);
+	AriaTerminal->AddToViewport(110);
+	if (AMarsHUD* Hud = Cast<AMarsHUD>(PC->GetHUD()))
+	{
+		Hud->SetMapOpen(false);
+	}
+	FInputModeUIOnly Mode;
+	Mode.SetWidgetToFocus(AriaTerminal->TakeWidget());
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
+	PC->SetInputMode(Mode);
+	PC->bShowMouseCursor = true;   // the quick-reply chips are clickable
+}
+
+void AMarsGameMode::CloseAriaTerminal()
+{
+	if (!AriaTerminal)
+	{
+		return;
+	}
+	AriaTerminal->RemoveFromParent();
+	AriaTerminal = nullptr;
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		if (!PauseMenu && !Epilogue)
+		{
+			PC->SetInputMode(FInputModeGameOnly());
+			PC->bShowMouseCursor = false;
+		}
+	}
+}
+
+void AMarsGameMode::ShowEpilogue()
+{
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	if (!PC || Epilogue)
+	{
+		return;
+	}
+	bEpilogueShown = true;
+	Epilogue = CreateWidget<UMarsEpilogueWidget>(PC, UMarsEpilogueWidget::StaticClass());
+	if (!Epilogue)
+	{
+		ShowPauseMenu(true);
+		return;
+	}
+	Epilogue->OnFinished.AddUObject(this, &AMarsGameMode::FinishEpilogue);
+	Epilogue->AddToViewport(118);
+	if (AMarsHUD* Hud = Cast<AMarsHUD>(PC->GetHUD()))
+	{
+		Hud->SetHUDVisible(false);
+	}
+	FInputModeUIOnly Mode;
+	Mode.SetWidgetToFocus(Epilogue->TakeWidget());
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
+	PC->SetInputMode(Mode);
+	PC->bShowMouseCursor = false;
+	// The world holds still while the story is told (music and A.R.I.A.'s voice keep playing).
+	UGameplayStatics::SetGamePaused(this, true);
+}
+
+void AMarsGameMode::FinishEpilogue()
+{
+	if (Epilogue)
+	{
+		Epilogue->RemoveFromParent();
+		Epilogue = nullptr;
+	}
+	ShowPauseMenu(true);
+}
+
+void AMarsGameMode::DevShowEpilogue()
+{
+	if (!bMissionOver)
+	{
+		EndMission(true, TEXT("QUANTUM LINK ESTABLISHED. EARTH ACKNOWLEDGES. RESCUE ASSET DISPATCHED."));
+	}
+	EndMenuDelay = 0.05f;
+}
+
+void AMarsGameMode::OpenRecConsole()
+{
+	if (IsPanelOpen() || bMissionOver)
+	{
+		return;
+	}
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	if (!PC || !Cast<AMarsCharacter>(PC->GetPawn()))
+	{
+		return;
+	}
+	RecConsole = CreateWidget<UMarsArcadeWidget>(PC, UMarsArcadeWidget::StaticClass());
+	if (!RecConsole)
+	{
+		return;
+	}
+	RecConsole->OnClosed.AddUObject(this, &AMarsGameMode::CloseRecConsole);
+	RecConsole->AddToViewport(112);
+	if (AMarsHUD* Hud = Cast<AMarsHUD>(PC->GetHUD()))
+	{
+		Hud->SetMapOpen(false);
+		Hud->SetHUDVisible(false); // the cabinet screen fills your view
+	}
+	FInputModeUIOnly Mode;
+	Mode.SetWidgetToFocus(RecConsole->TakeWidget());
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
+	PC->SetInputMode(Mode);
+	PC->bShowMouseCursor = false;
+}
+
+void AMarsGameMode::CloseRecConsole()
+{
+	if (RecConsole)
+	{
+		RecConsole->RemoveFromParent();
+		RecConsole = nullptr;
+	}
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		PC->SetInputMode(FInputModeGameOnly());
+		PC->bShowMouseCursor = false;
+		if (AMarsHUD* Hud = Cast<AMarsHUD>(PC->GetHUD()))
+		{
+			Hud->SetHUDVisible(true);
+		}
+	}
+}
+
 void AMarsGameMode::TogglePauseMenu()
 {
 	if (Splash || Briefing)
@@ -411,6 +716,30 @@ void AMarsGameMode::TogglePauseMenu()
 	if (InventoryScreen)
 	{
 		CloseInventory();
+		return;
+	}
+	if (RecConsole)
+	{
+		CloseRecConsole();
+		return;
+	}
+	if (AriaTerminal)
+	{
+		CloseAriaTerminal();
+		return;
+	}
+	if (CctvScreen)
+	{
+		CloseCctv();
+		return;
+	}
+	if (Minigame)
+	{
+		FinishMinigame(false);
+		return;
+	}
+	if (Epilogue)
+	{
 		return;
 	}
 	if (PauseMenu)
@@ -506,7 +835,23 @@ void AMarsGameMode::HandlePauseAction(EMarsPauseAction Action)
 			PC->ConsoleCommand(TEXT("quit"));
 		}
 		break;
+	case EMarsPauseAction::ContinueFreeRoam:
+		StartFreeRoam();
+		break;
 	}
+}
+
+void AMarsGameMode::StartFreeRoam()
+{
+	// The campaign is won; the station, the rover and the valley stay open indefinitely.
+	bMissionOver = false;
+	EndMenuDelay = -1.0f;
+	HidePauseMenu();
+	if (UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this))
+	{
+		Story->StartFreeRoam();
+	}
+	SaveCheckpoint(TEXT("FREE ROAM"));
 }
 
 void AMarsGameMode::SaveCheckpoint(const FString& Label)

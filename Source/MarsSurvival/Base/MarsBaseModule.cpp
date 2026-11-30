@@ -55,6 +55,25 @@ AMarsBaseModule::AMarsBaseModule()
 	WallRightB      = CreateShellPiece(TEXT("WallRightB"));
 	WallRightLintel = CreateShellPiece(TEXT("WallRightLintel"));
 	WallLeftSill    = CreateShellPiece(TEXT("WallLeftSill"));
+	CeilingB = CreateShellPiece(TEXT("CeilingB"));
+	CeilingC = CreateShellPiece(TEXT("CeilingC"));
+	CeilingD = CreateShellPiece(TEXT("CeilingD"));
+	FloorB = CreateShellPiece(TEXT("FloorB"));
+	FloorC = CreateShellPiece(TEXT("FloorC"));
+	FloorD = CreateShellPiece(TEXT("FloorD"));
+	FrontSill = CreateShellPiece(TEXT("FrontSill"));
+	WindowGlassFront = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WindowGlassFront"));
+	WindowGlassFront->SetupAttachment(SceneRoot);
+	{
+		static ConstructorHelpers::FObjectFinder<UStaticMesh> FrontGlassCube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+		if (FrontGlassCube.Succeeded())
+		{
+			WindowGlassFront->SetStaticMesh(FrontGlassCube.Object);
+		}
+	}
+	WindowGlassFront->SetCollisionProfileName(TEXT("BlockAll"));
+	WindowGlassFront->SetCastShadow(false);
+	WindowGlassFront->SetVisibility(false);
 
 	WindowGlass = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WindowGlass"));
 	WindowGlass->SetupAttachment(SceneRoot);
@@ -169,6 +188,22 @@ void AMarsBaseModule::OnConstruction(const FTransform& Transform)
 	if (UMaterialInterface* Glass = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MarsSurvival/Materials/M_Glass.M_Glass")))
 	{
 		WindowGlass->SetMaterial(0, Glass);
+		if (WindowGlassFront)
+		{
+			WindowGlassFront->SetMaterial(0, Glass);
+		}
+		// Garden roof: the ceiling slab becomes a pane that lets the daylight through.
+		if (bGlassCeiling)
+		{
+			for (UStaticMeshComponent* Pane : { Ceiling.Get(), CeilingB.Get(), CeilingC.Get(), CeilingD.Get() })
+			{
+				if (Pane)
+				{
+					Pane->SetMaterial(0, Glass);
+					Pane->SetCastShadow(false);
+				}
+			}
+		}
 	}
 }
 
@@ -194,10 +229,33 @@ void AMarsBaseModule::BuildShell()
 		Piece->SetCollisionEnabled(bVisible ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 	};
 
-	Place(Floor,   FVector(0, 0, -T * 0.5f),    FVector(L + 2 * T, W + 2 * T, T));
-	Place(Ceiling, FVector(0, 0, H + T * 0.5f), FVector(L + 2 * T, W + 2 * T, T));
+	// Floor and ceiling slabs, optionally with a rectangular opening (four strips around it) for a stairwell or a
+	// ladder chute between floors.
+	auto PlaceSlab = [&](float Z, bool bOpening, const FVector4& Hole, UStaticMeshComponent* A, UStaticMeshComponent* B,
+		UStaticMeshComponent* C, UStaticMeshComponent* D)
+	{
+		const float X0 = -L * 0.5f - T, X1 = L * 0.5f + T, Y0 = -W * 0.5f - T, Y1 = W * 0.5f + T;
+		if (!bOpening)
+		{
+			Place(A, FVector(0, 0, Z), FVector(L + 2 * T, W + 2 * T, T));
+			Place(B, FVector::ZeroVector, FVector(1, 1, 1), false);
+			Place(C, FVector::ZeroVector, FVector(1, 1, 1), false);
+			Place(D, FVector::ZeroVector, FVector(1, 1, 1), false);
+			return;
+		}
+		const float Hx0 = FMath::Clamp(static_cast<float>(Hole.X - Hole.Z * 0.5f), X0 + 1.0f, X1 - 2.0f);
+		const float Hx1 = FMath::Clamp(static_cast<float>(Hole.X + Hole.Z * 0.5f), Hx0 + 1.0f, X1 - 1.0f);
+		const float Hy0 = FMath::Clamp(static_cast<float>(Hole.Y - Hole.W * 0.5f), Y0 + 1.0f, Y1 - 2.0f);
+		const float Hy1 = FMath::Clamp(static_cast<float>(Hole.Y + Hole.W * 0.5f), Hy0 + 1.0f, Y1 - 1.0f);
+		Place(A, FVector((X0 + Hx0) * 0.5f, 0, Z), FVector(Hx0 - X0, Y1 - Y0, T));
+		Place(B, FVector((Hx1 + X1) * 0.5f, 0, Z), FVector(X1 - Hx1, Y1 - Y0, T));
+		Place(C, FVector((Hx0 + Hx1) * 0.5f, (Y0 + Hy0) * 0.5f, Z), FVector(Hx1 - Hx0, Hy0 - Y0, T));
+		Place(D, FVector((Hx0 + Hx1) * 0.5f, (Hy1 + Y1) * 0.5f, Z), FVector(Hx1 - Hx0, Y1 - Hy1, T));
+	};
+	PlaceSlab(-T * 0.5f, bFloorOpening, FloorOpeningRect, Floor, FloorB, FloorC, FloorD);
+	PlaceSlab(H + T * 0.5f, bCeilingOpening, CeilingOpeningRect, Ceiling, CeilingB, CeilingC, CeilingD);
 	// Side wall with an optional opening (doorway from the floor, or a window above a sill), offset along X.
-	auto PlaceSideWall = [&](float Sign, bool bDoorway, bool bWindow, float Offset, UStaticMeshComponent* A, UStaticMeshComponent* B,
+	auto PlaceSideWall = [&](float Sign, bool bDoorway, bool bWindow, float Offset, const FVector2D& DoorSize, UStaticMeshComponent* A, UStaticMeshComponent* B,
 		UStaticMeshComponent* Lintel, UStaticMeshComponent* Sill)
 	{
 		const float Y = Sign * (W + T) * 0.5f;
@@ -209,9 +267,9 @@ void AMarsBaseModule::BuildShell()
 			Place(Sill, FVector::ZeroVector, FVector(1, 1, 1), false);
 			return;
 		}
-		const float OpenW = FMath::Min(bDoorway ? SideDoorwaySize.X : WindowSize.X, L - 40.0f);
+		const float OpenW = FMath::Min(bDoorway ? DoorSize.X : WindowSize.X, L - 40.0f);
 		const float OpenBottom = bDoorway ? 0.0f : WindowSize.Z;
-		const float OpenTop = bDoorway ? FMath::Min(SideDoorwaySize.Y, H - 10.0f) : FMath::Min(WindowSize.Z + WindowSize.Y, H - 10.0f);
+		const float OpenTop = bDoorway ? FMath::Min(DoorSize.Y, H - 10.0f) : FMath::Min(WindowSize.Z + WindowSize.Y, H - 10.0f);
 		const float Cx = FMath::Clamp(Offset, -L * 0.5f + OpenW * 0.5f + 10.0f, L * 0.5f - OpenW * 0.5f - 10.0f);
 		const float LeftEnd = Cx - OpenW * 0.5f;
 		const float RightEnd = Cx + OpenW * 0.5f;
@@ -223,8 +281,8 @@ void AMarsBaseModule::BuildShell()
 		Place(Sill, FVector(Cx, Y, OpenBottom * 0.5f), FVector(OpenW, T, FMath::Max(OpenBottom, 1.0f)), OpenBottom > 1.0f);
 	};
 	const bool bWindowLeft = bLeftWindow && !bLeftDoorway;
-	PlaceSideWall(-1.0f, bLeftDoorway, bWindowLeft, LeftDoorwayOffset, WallLeft, WallLeftB, WallLeftLintel, WallLeftSill);
-	PlaceSideWall(+1.0f, bRightDoorway, false, RightDoorwayOffset, WallRight, WallRightB, WallRightLintel, nullptr);
+	PlaceSideWall(-1.0f, bLeftDoorway, bWindowLeft, LeftDoorwayOffset, SideDoorwaySize, WallLeft, WallLeftB, WallLeftLintel, WallLeftSill);
+	PlaceSideWall(+1.0f, bRightDoorway, false, RightDoorwayOffset, RightDoorwaySize.X > 1.0f ? RightDoorwaySize : SideDoorwaySize, WallRight, WallRightB, WallRightLintel, nullptr);
 
 	if (WindowGlass)
 	{
@@ -241,6 +299,36 @@ void AMarsBaseModule::BuildShell()
 	auto PlaceEndWall = [&](float Sign, bool bDoorway, UStaticMeshComponent* A, UStaticMeshComponent* B, UStaticMeshComponent* Lintel)
 	{
 		const float X = Sign * (L + T) * 0.5f;
+		if (!bDoorway && Sign > 0.0f && bFrontWindow)
+		{
+			// End-wall viewport: piers either side, a lintel above and a sill below the pane.
+			const float OpenW = FMath::Min(WindowSize.X, W - 40.0f);
+			const float Bottom = WindowSize.Z;
+			const float Top = FMath::Min(WindowSize.Z + WindowSize.Y, H - 10.0f);
+			const float SideW = (W - OpenW) * 0.5f;
+			const float SideY = OpenW * 0.5f + SideW * 0.5f;
+			Place(A, FVector(X, -SideY, H * 0.5f), FVector(T, SideW, H));
+			Place(B, FVector(X, SideY, H * 0.5f), FVector(T, SideW, H));
+			Place(Lintel, FVector(X, 0, Top + (H - Top) * 0.5f), FVector(T, OpenW, H - Top));
+			Place(FrontSill, FVector(X, 0, Bottom * 0.5f), FVector(T, OpenW, FMath::Max(Bottom, 1.0f)), Bottom > 1.0f);
+			if (WindowGlassFront)
+			{
+				WindowGlassFront->SetVisibility(true);
+				WindowGlassFront->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+				WindowGlassFront->SetRelativeLocation(FVector(X, 0, Bottom + (Top - Bottom) * 0.5f));
+				WindowGlassFront->SetRelativeScale3D(FVector(4.0f, OpenW, Top - Bottom) / 100.0f);
+			}
+			return;
+		}
+		if (Sign > 0.0f)
+		{
+			Place(FrontSill, FVector::ZeroVector, FVector(1, 1, 1), false);
+			if (WindowGlassFront)
+			{
+				WindowGlassFront->SetVisibility(false);
+				WindowGlassFront->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			}
+		}
 		if (!bDoorway)
 		{
 			Place(A, FVector(X, 0, H * 0.5f), FVector(T, W, H));
@@ -248,11 +336,14 @@ void AMarsBaseModule::BuildShell()
 			Place(Lintel, FVector::ZeroVector, FVector(1, 1, 1), false);
 			return;
 		}
-		const float SideW = (W - DoorW) * 0.5f;
-		const float SideY = DoorW * 0.5f + SideW * 0.5f;
+		const bool bOwnSize = Sign > 0.0f && FrontDoorwaySize.X > 1.0f;
+		const float DW = bOwnSize ? FMath::Min(FrontDoorwaySize.X, W - 20.0f) : DoorW;
+		const float DH = bOwnSize ? FMath::Min(FrontDoorwaySize.Y, H - 10.0f) : DoorH;
+		const float SideW = (W - DW) * 0.5f;
+		const float SideY = DW * 0.5f + SideW * 0.5f;
 		Place(A, FVector(X, -SideY, H * 0.5f), FVector(T, SideW, H));
 		Place(B, FVector(X,  SideY, H * 0.5f), FVector(T, SideW, H));
-		Place(Lintel, FVector(X, 0, DoorH + (H - DoorH) * 0.5f), FVector(T, DoorW, H - DoorH));
+		Place(Lintel, FVector(X, 0, DH + (H - DH) * 0.5f), FVector(T, DW, H - DH));
 	};
 	PlaceEndWall(+1.0f, bFrontDoorway, FrontWallA, FrontWallB, FrontLintel);
 	PlaceEndWall(-1.0f, bBackDoorway, BackWallA, BackWallB, BackLintel);
@@ -574,7 +665,8 @@ void AMarsBaseModule::UpdateLighting(float DeltaTime)
 	// Flicker ONLY during a severe radiation storm / SPE with a stressed grid, or a genuine RTG overload.
 	const UMarsEnvironmentSubsystem* LightEnv = GetWorld()->GetSubsystem<UMarsEnvironmentSubsystem>();
 	const bool bSevereStorm = LightEnv && (LightEnv->IsSolarParticleEventActive() || LightEnv->GetStormIntensity() > 0.75f);
-	const bool bShouldFlicker = Power < 0.4f || (bSevereStorm && Power < 0.85f);
+	ForcedFlickerTime = FMath::Max(ForcedFlickerTime - DeltaTime, 0.0f);
+	const bool bShouldFlicker = Power < 0.4f || (bSevereStorm && Power < 0.85f) || ForcedFlickerTime > 0.0f;
 	if (bShouldFlicker)
 	{
 		LightFlickerTimer -= DeltaTime;

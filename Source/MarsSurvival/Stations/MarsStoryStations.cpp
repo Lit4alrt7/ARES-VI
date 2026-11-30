@@ -1,6 +1,8 @@
 #include "Stations/MarsStoryStations.h"
 
+#include "Core/MarsGameMode.h"
 #include "Core/MarsNarrativeDirector.h"
+#include "UI/MarsMinigameWidget.h"
 #include "Items/MarsInventoryComponent.h"
 #include "Items/MarsItemLibrary.h"
 #include "Player/MarsCharacter.h"
@@ -24,7 +26,7 @@ AMarsStorageLocker::AMarsStorageLocker()
 	ConsoleSize = FVector(50.0f, 90.0f, 200.0f);
 	ScreenOffset = FVector(27.0f, 0.0f, 182.0f);
 	ScreenTextSize = 3.2f;
-	ScreenGlow->SetLightColor(FLinearColor(1.0f, 0.7f, 0.3f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(1.0f, 0.7f, 0.3f)));
 }
 
 void AMarsStorageLocker::OnConstruction(const FTransform& Transform)
@@ -178,7 +180,7 @@ AMarsBunkStation::AMarsBunkStation()
 	ConsoleSize = FVector(210.0f, 100.0f, 180.0f);
 	ScreenOffset = FVector(0.0f, 52.0f, 120.0f);
 	ScreenTextSize = 3.0f;
-	ScreenGlow->SetLightColor(FLinearColor(0.4f, 0.5f, 1.0f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(0.4f, 0.5f, 1.0f)));
 }
 
 void AMarsBunkStation::Interact_Implementation(AMarsCharacter* C)
@@ -194,9 +196,18 @@ void AMarsBunkStation::Interact_Implementation(AMarsCharacter* C)
 		Beep(C, 0.6f);
 		return;
 	}
-	if (!Fatigue->CanSleep())
+	// The Sol's work comes first (unless you are about to collapse): no skipping the campaign in your bunk.
+	const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
+	const bool bExhausted = Fatigue->Fatigue > 0.9f;
+	if (Story && !Story->IsSleepAllowed() && !bExhausted)
 	{
-		C->ShowNotification(FText::FromString(TEXT("NOT TIRED YET - COME BACK IN THE EVENING")), 3.0f);
+		C->ShowNotification(FText::FromString(TEXT("YOU CAN'T SLEEP YET - TODAY'S WORK ISN'T DONE: ") + Story->GetObjectiveText().ToUpper()), 4.0f);
+		Beep(C, 0.7f);
+		return;
+	}
+	if (!Fatigue->CanSleep() && !bExhausted)
+	{
+		C->ShowNotification(FText::FromString(TEXT("NOT TIRED YET - COME BACK IN THE EVENING (OR WAIT AT THE REST TERMINAL)")), 3.0f);
 		Beep(C, 0.7f);
 		return;
 	}
@@ -206,6 +217,11 @@ void AMarsBunkStation::Interact_Implementation(AMarsCharacter* C)
 FText AMarsBunkStation::GetInteractionPrompt_Implementation(AMarsCharacter* C) const
 {
 	const UPlayerFatigueComponent* F = C ? C->GetFatigue() : nullptr;
+	const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
+	if (Story && !Story->IsSleepAllowed() && !(F && F->Fatigue > 0.9f))
+	{
+		return FText::FromString(TEXT("Bunk - finish today's objective first"));
+	}
 	return FText::FromString(F && F->CanSleep() ? TEXT("[E] Sleep until 07:00") : TEXT("[E] Sleep (not tired yet - use the REST terminal to pass time)"));
 }
 
@@ -229,7 +245,7 @@ AMarsPowerRoutingTerminal::AMarsPowerRoutingTerminal()
 	StationName = TEXT("ENGINEERING - GRID ROUTING");
 	PropKind = EMarsPropKind::Terminal;
 	ScreenTextSize = 3.0f;
-	ScreenGlow->SetLightColor(FLinearColor(1.0f, 0.35f, 0.1f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(1.0f, 0.35f, 0.1f)));
 }
 
 void AMarsPowerRoutingTerminal::Interact_Implementation(AMarsCharacter* C)
@@ -260,17 +276,41 @@ void AMarsPowerRoutingTerminal::InteractHold_Implementation(AMarsCharacter* C, f
 		bHoldConsumed = true;
 		if (UMarsStationSubsystem* Station = GetWorld()->GetSubsystem<UMarsStationSubsystem>())
 		{
-			Station->SetEmShield(!Station->IsEmShieldUp());
 			// The press that started this hold also cycled the routing profile once: step back (5 profiles).
 			for (int32 i = 0; i < 4; ++i)
 			{
 				Station->CyclePowerRoute();
 			}
-			if (C)
+			if (Station->IsEmShieldUp())
 			{
-				C->ShowNotification(FText::FromString(Station->IsEmShieldUp() ? TEXT("EM STORM SHIELD UP (+4 kW)") : TEXT("EM STORM SHIELD DOWN")), 3.0f);
+				Station->SetEmShield(false);
+				if (C)
+				{
+					C->ShowNotification(FText::FromString(TEXT("EM STORM SHIELD DOWN")), 3.0f);
+				}
+				Beep(C, 0.8f);
+				return;
 			}
-			Beep(C, Station->IsEmShieldUp() ? 1.6f : 0.8f);
+			// Raising the shield means patching the coil harness into the RTG bus by hand (the wiring task).
+			if (AMarsGameMode* GM = GetWorld()->GetAuthGameMode<AMarsGameMode>())
+			{
+				TWeakObjectPtr<AMarsPowerRoutingTerminal> WeakThis(this);
+				TWeakObjectPtr<AMarsCharacter> WeakC(C);
+				GM->OpenMinigame(EMarsMinigame::Wiring, TEXT("ENGINEERING  //  PATCH THE EM SHIELD COILS"), [WeakThis, WeakC](bool bSuccess)
+				{
+					AMarsPowerRoutingTerminal* Self = WeakThis.Get();
+					UMarsStationSubsystem* Grid = Self ? Self->GetWorld()->GetSubsystem<UMarsStationSubsystem>() : nullptr;
+					if (!bSuccess || !Grid)
+					{
+						return;
+					}
+					Grid->SetEmShield(true);
+					if (AMarsCharacter* Crew = WeakC.Get())
+					{
+						Crew->ShowNotification(FText::FromString(TEXT("EM STORM SHIELD UP (+4 kW)")), 3.0f);
+					}
+				});
+			}
 		}
 	}
 }
@@ -314,7 +354,7 @@ AMarsRestTerminal::AMarsRestTerminal()
 	StationName = TEXT("REST / CHRONO");
 	PropKind = EMarsPropKind::Terminal;
 	ScreenTextSize = 3.2f;
-	ScreenGlow->SetLightColor(FLinearColor(0.4f, 0.6f, 1.0f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(0.4f, 0.6f, 1.0f)));
 }
 
 void AMarsRestTerminal::Interact_Implementation(AMarsCharacter* C)
@@ -340,8 +380,37 @@ void AMarsRestTerminal::InteractHold_Implementation(AMarsCharacter* C, float Del
 	if (HoldTime >= 1.2f)
 	{
 		HoldTime = 0.0f;
-		C->BeginRest(RestTargets[TargetIndex], false);
+		// Waiting is for killing an evening, not for skipping the day: at most 4 hours at a time, and never past
+		// midnight (the next Sol begins in your bunk) unless the day's work is done.
+		const UMarsEnvironmentSubsystem* Env = GetWorld()->GetSubsystem<UMarsEnvironmentSubsystem>();
+		const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
+		const float NowHour = Env ? Env->GetLocalSolarTimeHours() : 12.0f;
+		const bool bDayDone = !Story || Story->IsSleepAllowed() || Story->IsDowntimeStep();
+		float Target = RestTargets[TargetIndex];
+		if (Target <= NowHour)
+		{
+			C->ShowNotification(FText::FromString(TEXT("THAT TIME HAS PASSED TODAY - PICK A LATER HOUR, OR SLEEP IN YOUR BUNK")), 3.0f);
+			Beep(C, 0.6f);
+			return;
+		}
+		if (!bDayDone)
+		{
+			Target = FMath::Min(Target, NowHour + 4.0f);
+		}
+		if (RestCooldown > 0.0f)
+		{
+			C->ShowNotification(FText::FromString(FString::Printf(TEXT("YOU JUST RESTED - TRY AGAIN IN %.0f s"), RestCooldown)), 2.0f);
+			return;
+		}
+		RestCooldown = bDayDone ? 5.0f : 90.0f;
+		C->BeginRest(Target, false);
 	}
+}
+
+void AMarsRestTerminal::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	RestCooldown = FMath::Max(RestCooldown - DeltaTime, 0.0f);
 }
 
 FText AMarsRestTerminal::GetInteractionPrompt_Implementation(AMarsCharacter* C) const
@@ -355,4 +424,51 @@ FString AMarsRestTerminal::GetScreenText() const
 	const UMarsEnvironmentSubsystem* Env = GetWorld() ? GetWorld()->GetSubsystem<UMarsEnvironmentSubsystem>() : nullptr;
 	const float H = Env ? Env->GetLocalSolarTimeHours() : 0.0f;
 	return FString::Printf(TEXT("NOW %02d:%02d\nREST TO %02d:00"), FMath::FloorToInt(H), FMath::FloorToInt(FMath::Frac(H) * 60.0f), FMath::RoundToInt(RestTargets[TargetIndex]));
+}
+
+// ----------------------------------------------------------------------------
+// Medical database
+// ----------------------------------------------------------------------------
+
+namespace
+{
+	const TCHAR* MedPages[] =
+	{
+		TEXT("MED-DB 1/6 // PATHOGEN PROFILE\n\nDesignation: ARES-EXTREMOPHILE 'LANTERN'. A halophilic chemolithotroph recovered from the 140 m brine lens. It survives perchlorate brine, -70 C and 0.6 kPa. In human tissue it metabolises iron - it competes with your blood for oxygen."),
+		TEXT("MED-DB 2/6 // ROUTE OF INFECTION\n\nSpores ride regolith dust. Every unsealed EVA, every dusty suit you walk into the station raises your BIO-LOAD. The airlock decon cycle and the dust scrubber are not optional. Opened core samples are an acute exposure."),
+		TEXT("MED-DB 3/6 // WHAT IT DOES\n\nStage 1: fatigue, flashes at the edge of vision.\nStage 2: methaemoglobin rises (cyanosis, breathlessness), tremor, auditory pareidolia - knocking, footsteps, breathing.\nStage 3: it crosses the blood-brain barrier through radiation-damaged vessels. Visual phantoms. Doors that open on their own. Things on camera that are not in the room."),
+		TEXT("MED-DB 4/6 // WHY THE PHANTOMS HURT\n\nThe agent sensitises the amygdala and the optic tract. The brain believes the threat completely: adrenaline dump, arrhythmia, stamina collapse. Repeated 'attacks' accumulate PSYCHOSOMATIC TRAUMA. Enough of it stops the heart. Shooting a phantom dissolves it - and punctures the hull behind it."),
+		TEXT("MED-DB 5/6 // TREATMENT\n\nMETHYLENE BLUE (bioprinter, recipe MB): reverses methaemoglobin.\nPOTASSIUM IODIDE: protects the thyroid from perchlorate + radio-iodine.\nNEURO-ANTITOXIN + AMIFOSTINE: printable once the Xenolab has characterised a bio-agent culture (analyse one at the spectrometer).\nSLEEP: sleep deprivation amplifies every symptom. Sleep at night."),
+		TEXT("MED-DB 6/6 // FIELD PROTOCOL\n\nScan yourself at the diagnostic bed every Sol. Seal the suit before opening anything biological. Shelter in this compartment during solar storms - Med-Bay is the shielded storm shelter. If the phantoms start touching you: treat first, investigate later."),
+	};
+}
+
+AMarsMedicalDatabase::AMarsMedicalDatabase()
+{
+	StationName = TEXT("MEDICAL DATABASE");
+	PropKind = EMarsPropKind::Terminal;
+	ScreenTextSize = 3.0f;
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(0.6f, 0.95f, 1.0f)));
+}
+
+void AMarsMedicalDatabase::Interact_Implementation(AMarsCharacter* C)
+{
+	if (!C)
+	{
+		return;
+	}
+	Page = (Page + 1) % UE_ARRAY_COUNT(MedPages);
+	C->ShowPanel(MedPages[Page], 40.0f);
+	Beep(C, 1.2f);
+	UMarsNarrativeDirector::Report(this, TEXT("MedDbRead"));
+}
+
+FText AMarsMedicalDatabase::GetInteractionPrompt_Implementation(AMarsCharacter* C) const
+{
+	return FText::FromString(FString::Printf(TEXT("[E] Read medical database (page %d/%d)"), (Page + 1) % UE_ARRAY_COUNT(MedPages) + 1, UE_ARRAY_COUNT(MedPages)));
+}
+
+FString AMarsMedicalDatabase::GetScreenText() const
+{
+	return TEXT("MED-DB\nBIO-AGENT\n'LANTERN'");
 }

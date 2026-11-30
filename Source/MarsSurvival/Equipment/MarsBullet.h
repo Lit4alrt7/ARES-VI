@@ -36,6 +36,9 @@ private:
 	FVector Velocity = FVector::ZeroVector;
 	float Damage = 20.0f;
 	bool bHasHit = false;
+	/** Went through a hallucination: it will not stop on props, only on the real pressure hull. */
+	bool bPassedPhantom = false;
+	bool bStartedIndoors = false;
 	float HitTime = 0.0f;
 	TWeakObjectPtr<AController> InstigatorController;
 	TWeakObjectPtr<AActor> IgnoredActor;

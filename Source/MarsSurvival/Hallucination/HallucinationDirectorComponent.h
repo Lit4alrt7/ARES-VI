@@ -42,6 +42,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hallucination")
 	float GroanChancePerSecond = 0.06f;
 
+	/** 0..1 combined pressure: neglected illness, story escalation, radiation stress, base tension, panic, a wreck around you. */
+	float GetThreat() const { return LastThreat; }
+
+	/** Dev / tests: force one manifestation of a given kind now (see EManifest order). Returns false if it could not be placed. */
+	bool DevManifest(int32 Kind);
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -56,6 +62,22 @@ private:
 	void PlayAudioPhantom(EPhantomType Type, float Intensity);
 	void UpdateStructuralGroans(float DeltaTime);
 	void UpdatePeekers(float DeltaTime);
+	void UpdateHorrorAmbience(float DeltaTime);
+
+	/**
+	 * Guaranteed encounters: Threat = max(neglect of treatment / sleep / O2, story escalation). Above 0.3 the
+	 * creature manifests on a cooldown that shrinks from ~150 s to ~40 s: crawling out of a ceiling vent,
+	 * stalking from behind (it moves while you are not looking, then lunges and strikes), or standing in the
+	 * rover's path. Story beats can force one immediately. Every placement has a fallback, so it always comes.
+	 */
+	void UpdateEncounters(float DeltaTime);
+	bool SpawnVentCrawler(float Threat);
+	void SpawnStalker(float Threat);
+	void SpawnRoadGhost(class AMarsTrackedRover* Rover);
+	float EncounterTimer = 60.0f;
+	float RaspTimer = 90.0f;
+	float DroneTimer = 60.0f;
+	float GhostDoorTimer = 50.0f;
 	bool FindPeekSpot(FVector& OutLocation, FVector& OutLean) const;
 	float PeekTimer = 30.0f;
 	bool FindPhantomLocation(EPhantomType Type, FVector& OutLocation) const;
@@ -63,4 +85,23 @@ private:
 
 	EPhantomType LastPhantomType = EPhantomType::Footsteps;
 	double LastPhantomTime = -1000.0;
+
+	// ---- "Anywhere and nowhere": a context-aware bag of manifestations that never repeats the last two ----
+	enum class EManifest : uint8 { VentCrawler, Stalker, CornerPeek, CctvIntrusion, RoadGhost, RoverWatcher, WreckLurker, BulkheadKnocks, Count };
+	float ComputeThreat(bool& bOutInWreck) const;
+	bool TryManifest(EManifest Kind, float Threat);
+	bool SpawnWreckLurker(float Threat);
+	bool SpawnCctvIntrusion(float Threat);
+	bool SpawnRoverWatcher(float Threat);
+	bool SpawnCornerPeek(float Threat);
+	bool StartBulkheadKnocks();
+	void UpdateKnocks(float DeltaTime);
+	TArray<uint8> RecentManifest;
+	float LastThreat = 0.0f;
+	float GlimpseTimer = 150.0f;
+	float FollowUp = -1.0f;
+	int32 KnocksLeft = 0;
+	float KnockTimer = 0.0f;
+	FVector KnockPos = FVector::ZeroVector;
+	FVector KnockStep = FVector::ZeroVector;
 };

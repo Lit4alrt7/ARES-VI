@@ -5,12 +5,15 @@
 #include "Audio/MarsAudioManager.h"
 #include "Algo/Reverse.h"
 #include "Core/MarsTutorialManager.h"
+#include "Core/MarsGameMode.h"
+#include "UI/MarsMinigameWidget.h"
 #include "Base/AirlockModule.h"
 #include "Base/BioDomeModule.h"
 #include "Base/CommRelayModule.h"
 #include "Base/MedicalBayModule.h"
 #include "Items/MarsInventoryComponent.h"
 #include "Items/MarsItemLibrary.h"
+#include "Items/MarsPickup.h"
 #include "Player/EVASuitComponent.h"
 #include "Player/MarsCharacter.h"
 #include "Player/PlayerBiometricsComponent.h"
@@ -71,10 +74,17 @@ AMarsStationBase::AMarsStationBase()
 	ScreenGlow = CreateDefaultSubobject<UPointLightComponent>(TEXT("ScreenGlow"));
 	ScreenGlow->SetupAttachment(Root);
 	ScreenGlow->SetIntensityUnits(ELightUnits::Lumens);
-	ScreenGlow->SetIntensity(90.0f);
+	ScreenGlow->SetIntensity(60.0f);
 	ScreenGlow->SetAttenuationRadius(280.0f);
-	ScreenGlow->SetLightColor(FLinearColor(0.3f, 1.0f, 0.5f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(0.3f, 1.0f, 0.5f)));
 	ScreenGlow->SetCastShadows(false);
+}
+
+FLinearColor AMarsStationBase::ScreenSpill(const FLinearColor& ScreenColor)
+{
+	// A screen lights the room with a hint of its colour, not a neon wash: anything held close to a console
+	// (your hands, the pistol) used to turn bright green.
+	return FMath::Lerp(FLinearColor(ScreenColor.R, ScreenColor.G, ScreenColor.B, 1.0f), FLinearColor(1.0f, 0.97f, 0.92f), 0.55f);
 }
 
 void AMarsStationBase::OnConstruction(const FTransform& Transform)
@@ -87,12 +97,40 @@ void AMarsStationBase::OnConstruction(const FTransform& Transform)
 	Screen->SetText(FText::FromString(StationName));
 	ScreenGlow->SetRelativeLocation(ScreenOffset + FVector(25, 0, 0));
 	AMarsPropBuilder::BuildProp(Root, PropKind, 1.0f, false);
+
+	// Braided cable harness down the side of the console into a floor conduit, with coloured ties and a
+	// strain-relief clamp: every machine on the station is visibly plugged into something.
+	const float Side = ConsoleSize.Y * 0.5f + 4.0f;
+	const float TopZ = FMath::Clamp(ConsoleSize.Z * 0.72f, 40.0f, 180.0f);
+	const FLinearColor Jackets[3] = { FLinearColor(0.06f, 0.06f, 0.065f), FLinearColor(0.55f, 0.08f, 0.05f), FLinearColor(0.08f, 0.16f, 0.42f) };
+	for (int32 k = 0; k < 3; ++k)
+	{
+		const FVector Top(-ConsoleSize.X * 0.15f - k * 4.0f, Side + k * 1.5f, TopZ - k * 6.0f);
+		const FVector Knee(-ConsoleSize.X * 0.28f - k * 3.0f, Side + 5.0f + k * 2.0f, TopZ * 0.38f);
+		const FVector Floor(-ConsoleSize.X * 0.32f - k * 3.0f, Side + 7.0f + k * 2.0f, 2.0f);
+		for (int32 Seg = 0; Seg < 2; ++Seg)
+		{
+			const FVector A = Seg == 0 ? Top : Knee;
+			const FVector B = Seg == 0 ? Knee : Floor;
+			const FVector Mid = (A + B) * 0.5f;
+			const FRotator Rot = FRotationMatrix::MakeFromZ(B - A).Rotator();
+			AMarsPropBuilder::AddPart(Root, EMarsPropShape::Cylinder, Mid, FVector(2.6f, 2.6f, (B - A).Size() + 2.0f), Rot, Jackets[k]);
+		}
+		AMarsPropBuilder::AddPart(Root, EMarsPropShape::Box, Knee + FVector(0, 0, 8.0f), FVector(3.4f, 3.4f, 1.2f), FRotator::ZeroRotator,
+			k == 1 ? FLinearColor(0.9f, 0.75f, 0.1f) : FLinearColor(0.85f, 0.85f, 0.85f));                                    // cable tie
+	}
+	AMarsPropBuilder::AddPart(Root, EMarsPropShape::Box, FVector(-ConsoleSize.X * 0.18f, Side - 1.0f, TopZ + 3.0f), FVector(10, 4, 6),
+		FRotator::ZeroRotator, FLinearColor(0.3f, 0.31f, 0.33f));                                                                // strain-relief clamp
+	AMarsPropBuilder::AddPart(Root, EMarsPropShape::Box, FVector(-ConsoleSize.X * 0.34f, Side + 9.0f, 3.0f), FVector(18, 14, 6),
+		FRotator::ZeroRotator, FLinearColor(0.22f, 0.23f, 0.24f));                                                               // floor conduit box
+	AMarsPropBuilder::AddContactShadow(Root);                                                                                       // sits on the deck
 }
 
 void AMarsStationBase::BeginPlay()
 {
 	Super::BeginPlay();
 	ResolveModule();
+	AMarsPropBuilder::GrowFlora(Root, PropKind, 1.0f);   // crops on hydroponic stations
 }
 
 void AMarsStationBase::Tick(float DeltaTime)
@@ -108,7 +146,7 @@ void AMarsStationBase::Tick(float DeltaTime)
 		const bool bFlashOn = FMath::Frac(GetWorld()->GetTimeSeconds() * 2.0f) < 0.6f;
 		const FColor Col = Status >= 2 ? (bFlashOn ? FColor(255, 50, 40) : FColor(90, 10, 8)) : Status == 1 ? FColor(255, 176, 40) : FColor(110, 255, 150);
 		Screen->SetTextRenderColor(Col);
-		ScreenGlow->SetLightColor(FLinearColor(Col));
+		ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(Col)));
 	}
 }
 
@@ -179,7 +217,7 @@ AAirlockPanelStation::AAirlockPanelStation()
 	PropKind = EMarsPropKind::AirlockValve;
 	ConsoleSize = FVector(40, 60, 190);
 	ScreenOffset = FVector(14, 0, 195);
-	ScreenGlow->SetLightColor(FLinearColor(1.0f, 0.6f, 0.1f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(1.0f, 0.6f, 0.1f)));
 }
 
 void AAirlockPanelStation::Interact_Implementation(AMarsCharacter* C)
@@ -188,6 +226,16 @@ void AAirlockPanelStation::Interact_Implementation(AMarsCharacter* C)
 	if (!Airlock || !C)
 	{
 		return;
+	}
+	if (Airlock->GetAirlockState() == EAirlockState::PressurizedInnerOpen)
+	{
+		const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
+		if (Story && Story->IsStarted() && !Story->IsEvaAuthorized())
+		{
+			Beep(C, 0.4f);
+			C->ShowNotification(FText::FromString(Story->GetEvaLockReason()), 5.0f);
+			return;
+		}
 	}
 	if (Airlock->GetAirlockState() == EAirlockState::PressurizedInnerOpen && !C->GetSuit()->IsSuitDonned())
 	{
@@ -212,12 +260,22 @@ FText AAirlockPanelStation::GetInteractionPrompt_Implementation(AMarsCharacter* 
 	{
 		return Prompt(FString::Printf(TEXT("CYCLING %.0f%%"), Airlock->GetCycleProgress() * 100.0f));
 	}
+	const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
+	if (Airlock->GetAirlockState() == EAirlockState::PressurizedInnerOpen && Story && Story->IsStarted() && !Story->IsEvaAuthorized())
+	{
+		return Prompt(TEXT("EVA LOCKED - pre-flight clearance required (see objective)"));
+	}
 	return Prompt(Airlock->GetAirlockState() == EAirlockState::PressurizedInnerOpen ? TEXT("[E] Cycle to SURFACE") : TEXT("[E] Cycle to STATION (decon)"));
 }
 
 FString AAirlockPanelStation::GetScreenText() const
 {
 	const AAirlockModule* Airlock = GetModuleAs<AAirlockModule>();
+	const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
+	if (Airlock && Story && Story->IsStarted() && !Story->IsEvaAuthorized() && Airlock->GetAirlockState() == EAirlockState::PressurizedInnerOpen)
+	{
+		return FString::Printf(TEXT("SEC-01 AIRLOCK\nP %.1f kPa\nEVA LOCKED\nPRE-FLIGHT CLEARANCE"), Airlock->CurrentPressureKpa);
+	}
 	return Airlock ? FString::Printf(TEXT("SEC-01 AIRLOCK\nP %.1f kPa\n%s"), Airlock->CurrentPressureKpa,
 		Airlock->IsCycling() ? TEXT("CYCLING") : Airlock->GetAirlockState() == EAirlockState::PressurizedInnerOpen ? TEXT("INNER OPEN") : TEXT("OUTER OPEN")) : StationName;
 }
@@ -565,7 +623,7 @@ AWaterDispenserStation::AWaterDispenserStation()
 	PropKind = EMarsPropKind::WaterDispenser;
 	ConsoleSize = FVector(50, 50, 185);
 	ScreenOffset = FVector(27, 0, 118);
-	ScreenGlow->SetLightColor(FLinearColor(0.3f, 0.5f, 1.0f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(0.3f, 0.5f, 1.0f)));
 }
 
 void AWaterDispenserStation::Interact_Implementation(AMarsCharacter* C)
@@ -604,7 +662,7 @@ AChlorellaHarvesterStation::AChlorellaHarvesterStation()
 {
 	StationName = TEXT("CHLORELLA HARVEST");
 	PropKind = EMarsPropKind::Terminal;
-	ScreenGlow->SetLightColor(FLinearColor(0.3f, 1.0f, 0.3f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(0.3f, 1.0f, 0.3f)));
 }
 
 void AChlorellaHarvesterStation::Tick(float DeltaTime)
@@ -657,7 +715,7 @@ AXenoAnalyzerStation::AXenoAnalyzerStation()
 	ConsoleSize = FVector(80, 120, 130);
 	ScreenOffset = FVector(42, 40, 82);
 	ScreenTextSize = 3.0f;
-	ScreenGlow->SetLightColor(FLinearColor(0.6f, 0.3f, 1.0f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(0.6f, 0.3f, 1.0f)));
 }
 
 void AXenoAnalyzerStation::Interact_Implementation(AMarsCharacter* C)
@@ -666,6 +724,151 @@ void AXenoAnalyzerStation::Interact_Implementation(AMarsCharacter* C)
 	UMarsStationSubsystem* Station = StationOf(this);
 	if (!Inv || !Station)
 	{
+		return;
+	}
+
+	// Rover samples arrive by hand, sealed in containment crates (raw cores are refused at the intake).
+	if (C->IsCarrying())
+	{
+		const EMarsItemType Item = C->GetCarriedItem();
+		if (!C->IsCarriedCrated())
+		{
+			C->ShowNotification(Prompt(TEXT("INTAKE REFUSED: RAW SAMPLE. SEAL IT IN A CONTAINMENT CRATE FIRST (PACKAGING UNIT, SEC-01 AIRLOCK)")), 4.0f);
+			Beep(C, 0.5f);
+			return;
+		}
+		// Dock the crate in the glovebox intake and unpack it by hand: latches, thermal seal, the cold core.
+		if (AMarsGameMode* GM = GetWorld()->GetAuthGameMode<AMarsGameMode>())
+		{
+			if (UMarsAudioManager* Audio = C->GetAudioManager())
+			{
+				Audio->PlayAirlockHiss(GetActorLocation(), 0.5f);
+			}
+			TWeakObjectPtr<AXenoAnalyzerStation> WeakThis(this);
+			TWeakObjectPtr<AMarsCharacter> WeakC(C);
+			GM->OpenMinigame(EMarsMinigame::Unpacking, Item == EMarsItemType::DeepCoreSample ? TEXT("XENOLAB GLOVEBOX  //  UNPACK THE DEEP CORE")
+				: TEXT("XENOLAB GLOVEBOX  //  UNPACK THE ICE CORE"), [WeakThis, WeakC, Item](bool bSuccess)
+			{
+				AXenoAnalyzerStation* Self = WeakThis.Get();
+				AMarsCharacter* Crew = WeakC.Get();
+				if (bSuccess && Self && Crew && Crew->IsCarrying())
+				{
+					Self->AnalyseCrate(Crew, Item);
+				}
+			});
+		}
+		return;
+	}
+	AnalyseLoose(C);
+}
+
+void AXenoAnalyzerStation::AnalyseCrate(AMarsCharacter* C, EMarsItemType Item)
+{
+	UMarsInventoryComponent* Inv = C ? C->GetInventory() : nullptr;
+	UMarsStationSubsystem* Station = StationOf(this);
+	if (!Inv || !Station)
+	{
+		return;
+	}
+	{
+		C->EndCarry();
+		Station->RecordSampleAnalysed();
+		if (Item == EMarsItemType::DeepCoreSample)
+		{
+			const bool bFirst = !Station->IsBioAgentCharacterized();
+			Station->SetBioAgentCharacterized();
+			C->ShowPanel(TEXT(
+				"XENOLAB ASSAY // DEEP CORE (BRINE LENS, 140 m)\n"
+				"--------------------------------------------\n"
+				"Live colonies, 10^7 per mL. Perchlorate respiring.\n"
+				"Secretes a neuroactive alkaloid (5-HT2A agonist).\n"
+				"Matches the organism in YOUR blood smear.\n"
+				"Predicted effects: shadow figures, presence,\n"
+				"auditory phantoms, autonomic storms, real\n"
+				"cardiac stress from imagined attacks.\n"
+				"--------------------------------------------\n"
+				"ALIQUOT VIAL PRINTED FOR THE BIOPRINTER:\n"
+				"  > ANTI-PARASITIC SERUM (uses the vial)\n"
+				"  > NEURO-ANTITOXIN    > AMIFOSTINE"), 20.0f);
+			// The bioprinter needs a culture vial: into the inventory, or onto the bench if you are overloaded.
+			if (Inv->AddItem(EMarsItemType::DeepCoreSample, 1) <= 0)
+			{
+				const FTransform Xf(GetActorRotation(), GetActorLocation() + GetActorForwardVector() * 70.0f + FVector(0, 0, 100.0f));
+				if (AMarsPickup* Vial = GetWorld()->SpawnActorDeferred<AMarsPickup>(AMarsPickup::StaticClass(), Xf, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+				{
+					Vial->ItemType = EMarsItemType::DeepCoreSample;
+					Vial->Count = 1;
+					Vial->FinishSpawning(Xf);
+				}
+			}
+			if (bFirst)
+			{
+				UMarsNarrativeDirector::Report(this, TEXT("Analysed_DeepCore"));
+			}
+		}
+		else
+		{
+			C->ShowPanel(TEXT(
+				"XENOLAB ASSAY // ICE CORE ICE-1\n"
+				"--------------------------------------------\n"
+				"Dissolved perchlorate 0.4 wt%. Brine inclusions.\n"
+				"Dormant rod-shaped micro-colonies in the brine\n"
+				"channels - identical to the Ares-III drill-crew\n"
+				"description. Revives at +4 C within minutes.\n"
+				"--------------------------------------------\n"
+				"The organism is under the whole valley."), 16.0f);
+			UMarsNarrativeDirector::Report(this, TEXT("Analysed_IceCore"));
+		}
+		Beep(C, 1.6f);
+		return;
+	}
+}
+
+void AXenoAnalyzerStation::AnalyseLoose(AMarsCharacter* C)
+{
+	UMarsInventoryComponent* Inv = C ? C->GetInventory() : nullptr;
+	UMarsStationSubsystem* Station = StationOf(this);
+	if (!Inv || !Station)
+	{
+		return;
+	}
+
+	// Rover cores: the ice core shows the organism dormant; a deep core characterises it outright.
+	if (!Station->IsBioAgentCharacterized() && Inv->HasItem(EMarsItemType::DeepCoreSample))
+	{
+		Station->SetBioAgentCharacterized();
+		Station->RecordSampleAnalysed();
+		C->ShowPanel(TEXT(
+			"XENOLAB ASSAY // DEEP CORE (BRINE LENS, 140 m)\n"
+			"--------------------------------------------\n"
+			"Live colonies, 10^7 per mL. Perchlorate respiring.\n"
+			"Secretes a neuroactive alkaloid (5-HT2A agonist).\n"
+			"Matches the organism in YOUR blood smear.\n"
+			"Predicted effects: shadow figures, presence,\n"
+			"auditory phantoms, autonomic storms, real\n"
+			"cardiac stress from imagined attacks.\n"
+			"--------------------------------------------\n"
+			"BIOPRINTER UNLOCKED:\n"
+			"  > ANTI-PARASITIC SERUM (needs 1 deep core)\n"
+			"  > NEURO-ANTITOXIN    > AMIFOSTINE"), 20.0f);
+		UMarsNarrativeDirector::Report(this, TEXT("Analysed_DeepCore"));
+		Beep(C, 1.6f);
+		return;
+	}
+	if (Inv->RemoveItem(EMarsItemType::IceCoreSample, 1))
+	{
+		Station->RecordSampleAnalysed();
+		C->ShowPanel(TEXT(
+			"XENOLAB ASSAY // ICE CORE ICE-1\n"
+			"--------------------------------------------\n"
+			"Dissolved perchlorate 0.4 wt%. Brine inclusions.\n"
+			"Dormant rod-shaped micro-colonies in the brine\n"
+			"channels - identical to the Ares-III drill-crew\n"
+			"description. Revives at +4 C within minutes.\n"
+			"--------------------------------------------\n"
+			"The organism is under the whole valley."), 16.0f);
+		UMarsNarrativeDirector::Report(this, TEXT("Analysed_IceCore"));
+		Beep(C, 1.4f);
 		return;
 	}
 
@@ -713,6 +916,21 @@ void AXenoAnalyzerStation::Interact_Implementation(AMarsCharacter* C)
 FText AXenoAnalyzerStation::GetInteractionPrompt_Implementation(AMarsCharacter* C) const
 {
 	const UMarsInventoryComponent* Inv = C ? C->GetInventory() : nullptr;
+	const UMarsStationSubsystem* Station = StationOf(this);
+	if (C && C->IsCarrying())
+	{
+		return C->IsCarriedCrated()
+			? Prompt(FString::Printf(TEXT("[E] Slot the sealed %s crate into the analyzer intake"), C->GetCarriedItem() == EMarsItemType::DeepCoreSample ? TEXT("DEEP CORE") : TEXT("ICE CORE")))
+			: Prompt(TEXT("Raw sample - seal it at the packaging unit (SEC-01 Airlock) first"));
+	}
+	if (Inv && Inv->HasItem(EMarsItemType::DeepCoreSample) && Station && !Station->IsBioAgentCharacterized())
+	{
+		return Prompt(TEXT("[E] Assay the DEEP CORE"));
+	}
+	if (Inv && Inv->HasItem(EMarsItemType::IceCoreSample))
+	{
+		return Prompt(TEXT("[E] Analyse the ICE CORE"));
+	}
 	if (Inv && Inv->HasItem(EMarsItemType::BioAgentCulture))
 	{
 		return Prompt(TEXT("[E] Assay BIO-AGENT culture"));
@@ -772,7 +990,7 @@ AContainmentBoxStation::AContainmentBoxStation()
 	ConsoleSize = FVector(110, 80, 150);
 	ScreenOffset = FVector(49, 0, 152);
 	ScreenTextSize = 3.0f;
-	ScreenGlow->SetLightColor(FLinearColor(1.0f, 0.2f, 0.1f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(1.0f, 0.2f, 0.1f)));
 }
 
 void AContainmentBoxStation::Tick(float DeltaTime)
@@ -825,7 +1043,7 @@ ADiagnosticScannerBed::ADiagnosticScannerBed()
 	ConsoleSize = FVector(200, 110, 190);
 	ScreenOffset = FVector(-84, 0, 112);
 	ScreenTextSize = 3.0f;
-	ScreenGlow->SetLightColor(FLinearColor(0.2f, 0.8f, 1.0f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(0.2f, 0.8f, 1.0f)));
 }
 
 void ADiagnosticScannerBed::Tick(float DeltaTime)
@@ -836,17 +1054,67 @@ void ADiagnosticScannerBed::Tick(float DeltaTime)
 	{
 		HoldTime = 0.0f;
 	}
+	// A tap becomes the scan; a hold (stabilisation) cancels it.
+	if (PendingScan >= 0.0f)
+	{
+		PendingScan += DeltaTime;
+		if (HoldTime > 0.25f)
+		{
+			PendingScan = -1.0f;
+		}
+		else if (PendingScan > 0.32f && IdleTime > 0.12f)
+		{
+			PendingScan = -1.0f;
+			if (AMarsCharacter* C = PendingCrew.Get())
+			{
+				OpenScanTask(C);
+			}
+		}
+	}
 }
 
 void ADiagnosticScannerBed::Interact_Implementation(AMarsCharacter* C)
 {
 	const AMedicalBayModule* MedBay = GetModuleAs<AMedicalBayModule>();
-	if (C && MedBay)
+	if (!C || !MedBay)
 	{
+		return;
+	}
+	const UPlayerBiometricsComponent* Bio = C->GetBiometrics();
+	if (Bio && Bio->GetStageIndex() >= 4)
+	{
+		// No time for a check-up in systemic collapse: show the numbers, point at the hold.
 		C->ShowDiagnostic(18.0f);
 		AMarsTutorialManager::Report(this, TEXT("ScannerUsed"));
-		Beep(C, 1.2f);
+		Beep(C, 0.8f);
+		return;
 	}
+	PendingScan = 0.0f;
+	PendingCrew = C;
+}
+
+void ADiagnosticScannerBed::OpenScanTask(AMarsCharacter* C)
+{
+	AMarsGameMode* GM = GetWorld()->GetAuthGameMode<AMarsGameMode>();
+	if (!C || !GM)
+	{
+		return;
+	}
+	Beep(C, 1.2f);
+	TWeakObjectPtr<ADiagnosticScannerBed> WeakThis(this);
+	TWeakObjectPtr<AMarsCharacter> WeakC(C);
+	GM->OpenMinigame(EMarsMinigame::Scanner, TEXT("MED-BAY  //  BIOMETRIC SCAN"), [WeakThis, WeakC](bool bSuccess)
+	{
+		ADiagnosticScannerBed* Self = WeakThis.Get();
+		AMarsCharacter* Crew = WeakC.Get();
+		if (!bSuccess || !Self || !Crew)
+		{
+			return;
+		}
+		Crew->ShowDiagnostic(18.0f);
+		AMarsTutorialManager::Report(Self, TEXT("ScannerUsed"));
+		Self->Beep(Crew, 1.5f);
+	});
 }
 
 void ADiagnosticScannerBed::InteractHold_Implementation(AMarsCharacter* C, float DeltaSeconds)
@@ -876,7 +1144,7 @@ FText ADiagnosticScannerBed::GetInteractionPrompt_Implementation(AMarsCharacter*
 	{
 		return Prompt(FString::Printf(TEXT("STABILISING... %.0f%%"), HoldTime / 4.0f * 100.0f));
 	}
-	return Prompt(TEXT("[E] Full diagnostic scan   [hold E] Emergency stabilisation"));
+	return Prompt(TEXT("[E] Biometric scan (task)   [hold E] Emergency stabilisation"));
 }
 
 FString ADiagnosticScannerBed::GetScreenText() const
@@ -890,7 +1158,7 @@ ABioprinterStation::ABioprinterStation()
 {
 	StationName = TEXT("BIOPRINTER");
 	PropKind = EMarsPropKind::Terminal;
-	ScreenGlow->SetLightColor(FLinearColor(0.3f, 0.5f, 1.0f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(0.3f, 0.5f, 1.0f)));
 	ScreenTextSize = 3.2f;
 }
 
@@ -942,6 +1210,53 @@ void ABioprinterStation::InteractHold_Implementation(AMarsCharacter* C, float De
 		return;
 	}
 	const TArray<EMarsItemType> Recipes = MedBay->GetAvailableRecipes();
+	const EMarsItemType Product = Recipes.IsValidIndex(SelectedRecipe) ? Recipes[SelectedRecipe] : EMarsItemType::None;
+	// The serum is cultured from a deep-core culture vial: no vial, no serum.
+	if (Product == EMarsItemType::AntiParasiticSerum)
+	{
+		const UMarsInventoryComponent* Inv = C->GetInventory();
+		if (!Inv || !Inv->HasItem(EMarsItemType::DeepCoreSample))
+		{
+			C->ShowNotification(Prompt(TEXT("SERUM NEEDS A DEEP-CORE CULTURE VIAL (crate a deep core into the Xenolab analyzer)")), 3.5f);
+			Beep(C, 0.5f);
+			return;
+		}
+	}
+	// Medicines are compounded by hand at the synthesizer (the synthesis task: ratios, reactor, cycles).
+	// Sealant cartridges are engineering stock and just print.
+	if (Product != EMarsItemType::None && Product != EMarsItemType::SealantCartridge)
+	{
+		if (MedBay->IsSynthesizing() || MedBay->BioprinterFeedstock <= 0)
+		{
+			C->ShowNotification(Prompt(MedBay->IsSynthesizing() ? TEXT("BIOPRINTER BUSY") : TEXT("NO FEEDSTOCK")), 2.0f);
+			Beep(C, 0.5f);
+			return;
+		}
+		if (AMarsGameMode* GM = GetWorld()->GetAuthGameMode<AMarsGameMode>())
+		{
+			TWeakObjectPtr<ABioprinterStation> WeakThis(this);
+			TWeakObjectPtr<AMarsCharacter> WeakC(C);
+			GM->OpenMinigame(EMarsMinigame::Synthesis, TEXT("MED-BAY SYNTHESIZER  //  ") + ItemName(Product).ToUpper(), [WeakThis, WeakC, Product](bool bSuccess)
+			{
+				ABioprinterStation* Self = WeakThis.Get();
+				AMarsCharacter* Crew = WeakC.Get();
+				AMedicalBayModule* Bay = Self ? Self->GetModuleAs<AMedicalBayModule>() : nullptr;
+				if (!bSuccess || !Crew || !Bay)
+				{
+					return;
+				}
+				if (Product == EMarsItemType::AntiParasiticSerum && !Crew->GetInventory()->RemoveItem(EMarsItemType::DeepCoreSample, 1))
+				{
+					return;
+				}
+				if (Bay->StartSynthesis(Product))
+				{
+					Crew->ShowNotification(Prompt(TEXT("COMPOUND MIXED - PRINTING: ") + ItemName(Product) + TEXT(" (hold E to collect when ready)")), 3.5f);
+				}
+			});
+		}
+		return;
+	}
 	if (Recipes.IsValidIndex(SelectedRecipe) && MedBay->StartSynthesis(Recipes[SelectedRecipe]))
 	{
 		C->ShowNotification(Prompt(TEXT("SYNTHESIS STARTED: ") + ItemName(Recipes[SelectedRecipe])), 2.5f);
@@ -999,7 +1314,7 @@ ARtgCoreStation::ARtgCoreStation()
 	ConsoleSize = FVector(130, 130, 140);
 	ScreenOffset = FVector(0, 0, 165);
 	ScreenTextSize = 5.0f;
-	ScreenGlow->SetLightColor(FLinearColor(1.0f, 0.45f, 0.1f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(1.0f, 0.45f, 0.1f)));
 }
 
 void ARtgCoreStation::Interact_Implementation(AMarsCharacter* C)
@@ -1037,7 +1352,7 @@ ACommRelayTerminal::ACommRelayTerminal()
 {
 	StationName = TEXT("QUANTUM SOCKETS");
 	PropKind = EMarsPropKind::Terminal;
-	ScreenGlow->SetLightColor(FLinearColor(0.2f, 0.7f, 1.0f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(0.2f, 0.7f, 1.0f)));
 	ScreenTextSize = 3.2f;
 }
 
@@ -1069,16 +1384,29 @@ void ACommRelayTerminal::Interact_Implementation(AMarsCharacter* C)
 	}
 	if (Relay->TransceiverIntegrity < 0.6f)
 	{
-		if (Inv->RemoveItem(EMarsItemType::SpareParts, 1))
-		{
-			Relay->RepairTransceiver(0.25f);
-			C->ShowNotification(Prompt(FString::Printf(TEXT("TRANSCEIVER REPAIRED TO %.0f%%"), Relay->TransceiverIntegrity * 100.0f)), 3.0f);
-			Beep(C, 1.2f);
-		}
-		else
+		if (!Inv->HasItem(EMarsItemType::SpareParts))
 		{
 			C->ShowNotification(Prompt(TEXT("SPARE PARTS REQUIRED")), 3.0f);
 			Beep(C, 0.5f);
+			return;
+		}
+		// Open the transceiver bay and re-route its harness (the wiring task).
+		if (AMarsGameMode* GM = GetWorld()->GetAuthGameMode<AMarsGameMode>())
+		{
+			TWeakObjectPtr<ACommRelayTerminal> WeakThis(this);
+			TWeakObjectPtr<AMarsCharacter> WeakC(C);
+			GM->OpenMinigame(EMarsMinigame::Wiring, TEXT("COMM-RELAY  //  REWIRE THE TRANSCEIVER"), [WeakThis, WeakC](bool bSuccess)
+			{
+				ACommRelayTerminal* Self = WeakThis.Get();
+				AMarsCharacter* Crew = WeakC.Get();
+				ACommRelayModule* Bay = Self ? Self->GetModuleAs<ACommRelayModule>() : nullptr;
+				if (!bSuccess || !Crew || !Bay || !Crew->GetInventory()->RemoveItem(EMarsItemType::SpareParts, 1))
+				{
+					return;
+				}
+				Bay->RepairTransceiver(0.25f);
+				Crew->ShowNotification(Prompt(FString::Printf(TEXT("TRANSCEIVER REPAIRED TO %.0f%%"), Bay->TransceiverIntegrity * 100.0f)), 3.0f);
+			});
 		}
 		return;
 	}
@@ -1122,7 +1450,7 @@ ADishAlignmentTerminal::ADishAlignmentTerminal()
 {
 	StationName = TEXT("DISH ALIGNMENT");
 	PropKind = EMarsPropKind::Terminal;
-	ScreenGlow->SetLightColor(FLinearColor(0.2f, 0.7f, 1.0f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(0.2f, 0.7f, 1.0f)));
 	ScreenTextSize = 3.2f;
 }
 
@@ -1163,7 +1491,7 @@ AFoodLockerStation::AFoodLockerStation()
 	ConsoleSize = FVector(60, 120, 180);
 	ScreenOffset = FVector(32, 30, 165);
 	ScreenTextSize = 3.0f;
-	ScreenGlow->SetLightColor(FLinearColor(1.0f, 0.7f, 0.2f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(1.0f, 0.7f, 0.2f)));
 }
 
 void AFoodLockerStation::Interact_Implementation(AMarsCharacter* C)

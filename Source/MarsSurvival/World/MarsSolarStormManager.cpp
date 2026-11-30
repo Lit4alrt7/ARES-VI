@@ -179,7 +179,7 @@ void UMarsSolarStormManager::Tick(float DeltaTime)
 			LastSolChecked = Sol;
 			ScheduledHour = -1.0f;
 			const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
-			const bool bForce = StormsSoFar == 0 && Sol >= 6 && Story && Story->GetChapter() == EMarsChapter::Uplink;
+			const bool bForce = StormsSoFar == 0 && Sol >= 6 && Story && (Story->GetChapter() == EMarsChapter::Collapse || Story->GetChapter() == EMarsChapter::Climax || Story->GetChapter() == EMarsChapter::FreeRoam);
 			if (Sol >= 3 && (bForce || FMath::FRand() < 0.15f))
 			{
 				ScheduledHour = FMath::FRandRange(9.0f, 20.0f);

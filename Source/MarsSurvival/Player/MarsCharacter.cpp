@@ -13,7 +13,7 @@
 #include "Core/MarsUserSettings.h"
 #include "Props/MarsPropBuilder.h"
 #include "Player/MarsSuitViewmodel.h"
-#include "Vehicles/MarsReconShuttle.h"
+#include "Vehicles/MarsTrackedRover.h"
 #include "EngineUtils.h"
 #include "Player/PlayerFatigueComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -37,6 +37,20 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/InputSettings.h"
+#include "Stations/MarsCctvBank.h"
+#include "UI/MarsAriaTerminalWidget.h"
+#include "UI/MarsCctvWidget.h"
+#include "UI/MarsEpilogueWidget.h"
+#include "UI/MarsMinigameWidget.h"
+#include "World/MarsCargoCrate.h"
+#include "World/MarsVentHatch.h"
+#include "World/MarsLadder.h"
+#include "Core/MarsHints.h"
+#include "Audio/MarsSpeechEngine.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 namespace
 {
@@ -82,6 +96,7 @@ AMarsCharacter::AMarsCharacter()
 	HelmetLamp->SetOuterConeAngle(30.0f);
 	HelmetLamp->SetLightColor(FLinearColor(0.85f, 0.92f, 1.0f));
 	HelmetLamp->SetCastShadows(false);
+	HelmetLamp->SetVolumetricScatteringIntensity(4.0f);
 	HelmetLamp->SetVisibility(false);
 
 	Biometrics = CreateDefaultSubobject<UPlayerBiometricsComponent>(TEXT("Biometrics"));
@@ -146,7 +161,7 @@ void AMarsCharacter::BeginPlay()
 		FTimerHandle BoardHandle;
 		GetWorldTimerManager().SetTimer(BoardHandle, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
-			for (TActorIterator<AMarsReconShuttle> It(GetWorld()); It; ++It)
+			for (TActorIterator<AMarsTrackedRover> It(GetWorld()); It; ++It)
 			{
 				It->Board(this);
 				break;
@@ -184,6 +199,16 @@ void AMarsCharacter::GrantStartingLoadout()
 void AMarsCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	UpdateLadder();
+	if (DevWalkTime > 0.0f)
+	{
+		DevWalkTime -= DeltaTime;
+		MoveForward(1.0f);
+		if (DevWalkTime <= 0.0f)
+		{
+			UE_LOG(LogMarsSurvival, Log, TEXT("MarsWalk done at %s in %s"), *GetActorLocation().ToCompactString(), CurrentModule.IsValid() ? *CurrentModule->GetModuleName() : TEXT("(outside)"));
+		}
+	}
 	UpdateNotifications(DeltaTime);
 	if (bIsDead)
 	{
@@ -197,6 +222,7 @@ void AMarsCharacter::Tick(float DeltaTime)
 	UpdateTremor(DeltaTime);
 	UpdateViewFeel(DeltaTime);
 	UpdateSleep(DeltaTime);
+	UpdateCarryModel(DeltaTime);
 
 	if (bInteractHeld && FocusedActor.IsValid())
 	{
@@ -227,6 +253,25 @@ void AMarsCharacter::UpdateCurrentModule()
 		}
 	}
 	CurrentModule = Found;
+
+	// The upper deck: A.R.I.A. points you at the stairs the first time you are in the stairwell, and walks you
+	// through Floor 2 the first time you arrive there (which also ticks the UPPER DECK tutorial card).
+	if (Found && Found != LastHintModule.Get())
+	{
+		LastHintModule = Found;
+		const EMarsModuleType Type = Found->ModuleType;
+		const bool bUpperRoom = Type == EMarsModuleType::ObservationDeck || Type == EMarsModuleType::CrewLounge
+			|| Type == EMarsModuleType::AriaCore || Type == EMarsModuleType::UpperBioDome || Found->bFloorOpening;
+		if (bUpperRoom)
+		{
+			MarsHints::Trigger(this, TEXT("UpperDeck"));
+			AMarsTutorialManager::Report(this, TEXT("ReachedUpperDeck"));
+		}
+		else if (Type == EMarsModuleType::Stairwell)
+		{
+			MarsHints::Trigger(this, TEXT("Floor2Stairs"));
+		}
+	}
 }
 
 void AMarsCharacter::UpdateBreathingEnvironment(float DeltaTime)
@@ -255,7 +300,7 @@ void AMarsCharacter::UpdateBreathingEnvironment(float DeltaTime)
 			Biometrics->Stamina = FMath::Max(Biometrics->Stamina - DeltaTime * 0.02f, 0.0f);
 			if (FMath::Fmod(ColdExposureSeconds, 20.0f) < DeltaTime)
 			{
-				ShowNotification(FText::FromString(TEXT("SUIT HEATER OFFLINE - HYPOTHERMIA. RETURN TO BASE OR SHUTTLE")), 4.0f);
+				ShowNotification(FText::FromString(TEXT("SUIT HEATER OFFLINE - HYPOTHERMIA. RETURN TO BASE OR THE ROVER CAB")), 4.0f);
 			}
 			if (ColdExposureSeconds > 150.0f)
 			{
@@ -310,6 +355,10 @@ void AMarsCharacter::UpdateInteractionFocus()
 	{
 		Params.AddIgnoredActor(EquippedItem);
 	}
+	if (CarryModel)
+	{
+		Params.AddIgnoredActor(CarryModel);
+	}
 
 	FHitResult Hit;
 	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params))
@@ -332,8 +381,10 @@ void AMarsCharacter::UpdateMovement(float DeltaTime)
 
 	const float Speed2D = GetVelocity().Size2D();
 	const bool bMoving = Speed2D > 30.0f && !GetCharacterMovement()->IsFalling();
-	const bool bSprinting = Biometrics->SetSprinting(bWantsSprint && bMoving);
-	GetCharacterMovement()->MaxWalkSpeed = Base * ThyroidFactor * OxygenFactor * StageFactor * (bSprinting ? SprintMultiplier : 1.0f);
+	// A core or crate in both arms: no sprinting and a slower, heavier walk.
+	const bool bSprinting = Biometrics->SetSprinting(bWantsSprint && bMoving && !IsCarrying());
+	const float CarryFactor = IsCarrying() ? 0.72f : 1.0f;
+	GetCharacterMovement()->MaxWalkSpeed = Base * ThyroidFactor * OxygenFactor * StageFactor * CarryFactor * (bSprinting ? SprintMultiplier : 1.0f);
 	// Walking around the station is light work (~+3 bpm); only sprinting really loads the heart.
 	Biometrics->SetExertion(FMath::Clamp(Speed2D / FMath::Max(Base, 1.0f), 0.0f, 1.0f) * (bSprinting ? 1.0f : 0.1f));
 
@@ -347,7 +398,7 @@ void AMarsCharacter::UpdateMovement(float DeltaTime)
 			StepDistance = 0.0f;
 			if (AudioManager)
 			{
-				AudioManager->PlayFootstep(CurrentModule.IsValid() ? 1.0f : 0.5f);
+				AudioManager->PlayFootstep(CurrentModule.IsValid() ? 1.0f : 0.5f, CurrentModule.IsValid() ? 0 : 1);
 			}
 		}
 	}
@@ -397,6 +448,21 @@ void AMarsCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 	PlayerInputComponent->BindAxis(TEXT("Turn"), this, &AMarsCharacter::OnTurn);
 	PlayerInputComponent->BindAxis(TEXT("LookUp"), this, &AMarsCharacter::OnLookUp);
 	PlayerInputComponent->BindAction(TEXT("ToggleHUD"), IE_Pressed, this, &AMarsCharacter::OnToggleHUD);
+	{
+		// Older saved key maps predate the tactical map: make sure "Map" has a key (M).
+		UInputSettings* InputSettings = GetMutableDefault<UInputSettings>();
+		const TPair<FName, FKey> Required[] = { { TEXT("Map"), EKeys::M }, { TEXT("CameraView"), EKeys::V } };
+		for (const TPair<FName, FKey>& R : Required)
+		{
+			TArray<FInputActionKeyMapping> Existing;
+			InputSettings->GetActionMappingByName(R.Key, Existing);
+			if (Existing.Num() == 0)
+			{
+				InputSettings->AddActionMapping(FInputActionKeyMapping(R.Key, R.Value), true);
+			}
+		}
+	}
+	PlayerInputComponent->BindAction(TEXT("Map"), IE_Pressed, this, &AMarsCharacter::OnToggleMap);
 	PlayerInputComponent->BindAction(TEXT("WristDisplay"), IE_Pressed, this, &AMarsCharacter::OnWristDisplay);
 	PlayerInputComponent->BindAction(TEXT("Waypoints"), IE_Pressed, this, &AMarsCharacter::OnToggleWaypoints);
 	PlayerInputComponent->BindAction(TEXT("HelmetLamp"), IE_Pressed, this, &AMarsCharacter::OnToggleLamp);
@@ -420,7 +486,7 @@ void AMarsCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 	PlayerInputComponent->BindAction(TEXT("EquipSlot4"), IE_Pressed, this, &AMarsCharacter::OnSlot4);
 	PlayerInputComponent->BindAction(TEXT("EquipSlot5"), IE_Pressed, this, &AMarsCharacter::OnSlot5);
 	PlayerInputComponent->BindAction(TEXT("EquipSlot6"), IE_Pressed, this, &AMarsCharacter::OnSlot6);
-	PlayerInputComponent->BindAction(TEXT("Holster"), IE_Pressed, this, &AMarsCharacter::Holster);
+	PlayerInputComponent->BindAction(TEXT("Holster"), IE_Pressed, this, &AMarsCharacter::OnHolsterKey);
 	PlayerInputComponent->BindAction(TEXT("UseO2Canister"), IE_Pressed, this, &AMarsCharacter::OnUseO2);
 	PlayerInputComponent->BindAction(TEXT("UseMedication"), IE_Pressed, this, &AMarsCharacter::OnMedPressed);
 	PlayerInputComponent->BindAction(TEXT("UseMedication"), IE_Released, this, &AMarsCharacter::OnMedReleased);
@@ -433,7 +499,51 @@ void AMarsCharacter::MoveForward(float Value)
 {
 	if (Value != 0.0f && !bIsDead)
 	{
+		if (const AMarsLadder* Ladder = ActiveLadder.Get())
+		{
+			// On a ladder W climbs and S descends; at the top landing W also carries you over onto the floor.
+			AddMovementInput(FVector::UpVector, Value);
+			const float Feet = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+			if (Value > 0.0f && Feet > Ladder->GetTopZ() - 15.0f)
+			{
+				AddMovementInput(Ladder->GetActorForwardVector(), Value);
+			}
+			else if (Value < 0.0f && Feet < Ladder->GetActorLocation().Z + 10.0f)
+			{
+				AddMovementInput(Ladder->GetActorForwardVector(), -Value);   // at the foot, S steps back off it
+			}
+			return;
+		}
 		AddMovementInput(FRotationMatrix(FRotator(0, GetControlRotation().Yaw, 0)).GetUnitAxis(EAxis::X), Value);
+	}
+}
+
+void AMarsCharacter::UpdateLadder()
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (!Move || bIsDead)
+	{
+		return;
+	}
+	TArray<AActor*> Over;
+	GetCapsuleComponent()->GetOverlappingActors(Over, AMarsLadder::StaticClass());
+	AMarsLadder* Found = Over.Num() > 0 ? Cast<AMarsLadder>(Over[0]) : nullptr;
+	if (Found && !ActiveLadder.IsValid())
+	{
+		ActiveLadder = Found;
+		Move->SetMovementMode(MOVE_Flying);
+		Move->Velocity = FVector::ZeroVector;
+		Move->MaxFlySpeed = 150.0f;
+		Move->BrakingDecelerationFlying = 1800.0f;
+		MarsHints::Trigger(this, TEXT("Ladder"));
+	}
+	else if (!Found && ActiveLadder.IsValid())
+	{
+		ActiveLadder = nullptr;
+		if (Move->MovementMode == MOVE_Flying)
+		{
+			Move->SetMovementMode(MOVE_Walking);
+		}
 	}
 }
 
@@ -456,6 +566,8 @@ void AMarsCharacter::OnInteractPressed()
 	if (AActor* Target = FocusedActor.Get())
 	{
 		IMarsInteractable::Execute_Interact(Target, this);
+		// Any station can be a story beat: "Used_DiagnosticScannerBed", "Used_RtgCoreStation", ...
+		UMarsNarrativeDirector::Report(this, FName(*(TEXT("Used_") + Target->GetClass()->GetName())));
 	}
 }
 
@@ -505,7 +617,7 @@ void AMarsCharacter::UseBeltSlot(int32 Index)
 TArray<EMarsItemType> AMarsCharacter::GetCarriedMedications() const
 {
 	TArray<EMarsItemType> Meds;
-	for (const EMarsItemType T : { EMarsItemType::MethyleneBlueCartridge, EMarsItemType::IodinePills, EMarsItemType::NeuroAntitoxin, EMarsItemType::Amifostine })
+	for (const EMarsItemType T : { EMarsItemType::MethyleneBlueCartridge, EMarsItemType::IodinePills, EMarsItemType::NeuroAntitoxin, EMarsItemType::Amifostine, EMarsItemType::AntiParasiticSerum })
 	{
 		if (Inventory->HasItem(T))
 		{
@@ -579,7 +691,7 @@ void AMarsCharacter::OnUseO2()
 
 void AMarsCharacter::EquipItem(EMarsItemType ItemType)
 {
-	if (bIsDead)
+	if (bIsDead || HandsFull())
 	{
 		return;
 	}
@@ -632,6 +744,10 @@ void AMarsCharacter::Holster()
 
 bool AMarsCharacter::UseConsumable(EMarsItemType ItemType)
 {
+	if (HandsFull())
+	{
+		return false;
+	}
 	if (bIsDead || !Inventory->HasItem(ItemType))
 	{
 		ShowNotification(FText::FromString(FString::Printf(TEXT("NO %s"), *UMarsItemLibrary::GetItemName(ItemType).ToString().ToUpper())), 2.0f);
@@ -661,6 +777,13 @@ bool AMarsCharacter::UseConsumable(EMarsItemType ItemType)
 	case EMarsItemType::IodinePills:            Biometrics->AdministerIodine(); Message = TEXT("POTASSIUM IODIDE TAKEN"); break;
 	case EMarsItemType::NeuroAntitoxin:         Biometrics->AdministerNeuroAntitoxin(); Message = TEXT("NEURO-ANTITOXIN INJECTED"); break;
 	case EMarsItemType::Amifostine:             Biometrics->AdministerAmifostine(); Message = TEXT("AMIFOSTINE AUTO-INJECTOR USED"); break;
+	case EMarsItemType::AntiParasiticSerum:
+		// Knocks the parasite load down hard and calms the nervous system the alkaloid has been hijacking.
+		Biometrics->ExtremophileBioLoad = FMath::Max(Biometrics->ExtremophileBioLoad - 0.35f, 0.0f);
+		Biometrics->PsychosomaticTrauma = FMath::Max(Biometrics->PsychosomaticTrauma - 0.3f, 0.0f);
+		Biometrics->AdministerNeuroAntitoxin();
+		Message = TEXT("ANTI-PARASITIC SERUM INJECTED - PARASITE LOAD FALLING");
+		break;
 	case EMarsItemType::WaterPouch:             Biometrics->Drink(0.35f); Message = TEXT("DRANK WATER POUCH"); break;
 	case EMarsItemType::FoodRation:             Biometrics->Eat(0.4f); Message = TEXT("ATE A RATION"); break;
 	case EMarsItemType::ChlorellaPaste:         Biometrics->Eat(0.2f); Biometrics->Drink(0.05f); Message = TEXT("ATE CHLORELLA PASTE (bitter)"); break;
@@ -674,12 +797,21 @@ bool AMarsCharacter::UseConsumable(EMarsItemType ItemType)
 	{
 		AudioManager->PlaySealantHiss();
 	}
+	// Story beats can ask for "take your iodide", "eat something", "inject the serum"...
+	if (const UEnum* ItemEnum = StaticEnum<EMarsItemType>())
+	{
+		UMarsNarrativeDirector::Report(this, FName(*(TEXT("Took_") + ItemEnum->GetNameStringByValue(static_cast<int64>(ItemType)))));
+	}
+	if (Biometrics)
+	{
+		Biometrics->NotifyTreatment();
+	}
 	return true;
 }
 
 void AMarsCharacter::OnDeployBeacon()
 {
-	if (bIsDead || !BeaconClass)
+	if (bIsDead || !BeaconClass || HandsFull())
 	{
 		return;
 	}
@@ -728,25 +860,52 @@ TArray<ASurfaceBeacon*> AMarsCharacter::GetKnownBeacons() const
 
 void AMarsCharacter::OnTalkToAria()
 {
-	UAriaSubsystem* Aria = GetWorld()->GetSubsystem<UAriaSubsystem>();
-	if (!Aria || bIsDead)
+	if (bIsDead)
 	{
 		return;
 	}
-
-	// What the crew member *believes* is happening; A.R.I.A. only has sensor data to check it against.
-	FString Statement = TEXT("A.R.I.A., status report.");
-	if (HallucinationDirector && HallucinationDirector->HasRecentPhantom(25.0f))
+	// T opens the conversation terminal: type anything, A.R.I.A. answers out loud.
+	if (AMarsGameMode* GM = GetWorld()->GetAuthGameMode<AMarsGameMode>())
 	{
-		Statement = FString::Printf(TEXT("A.R.I.A.! %s There is someone in here with me! Lock down the station!"), *HallucinationDirector->GetLastPhantomDescription());
+		GM->OpenAriaTerminal();
 	}
-	else if (Biometrics->PanicLevel > 0.5f)
-	{
-		Statement = TEXT("Something is wrong with this place. I keep hearing things in the walls. Are we alone?");
-	}
+}
 
-	ShowNotification(FText::FromString(FString::Printf(TEXT("> %s"), *Statement)), 5.0f);
-	Aria->RequestReport(TEXT("CrewQuery"), Statement);
+void AMarsCharacter::MarsAria(const FString& Text)
+{
+	AMarsGameMode* GM = GetWorld()->GetAuthGameMode<AMarsGameMode>();
+	if (!GM)
+	{
+		return;
+	}
+	GM->OpenAriaTerminal();
+	if (UMarsAriaTerminalWidget* Terminal = GM->GetAriaTerminal(); Terminal && !Text.IsEmpty())
+	{
+		Terminal->DevSend(Text.Replace(TEXT("+"), TEXT(" ")));
+	}
+}
+
+void AMarsCharacter::MarsAriaProbe()
+{
+	if (UAriaSubsystem* Aria = GetWorld()->GetSubsystem<UAriaSubsystem>())
+	{
+		Aria->DevProbeDialogue();
+	}
+}
+
+void AMarsCharacter::MarsEpilogue(int32 Page)
+{
+	if (AMarsGameMode* GM = GetWorld()->GetAuthGameMode<AMarsGameMode>())
+	{
+		if (UMarsEpilogueWidget* Epilogue = GM->GetEpilogue())
+		{
+			Epilogue->DevShowPage(Page);
+		}
+		else
+		{
+			GM->DevShowEpilogue();
+		}
+	}
 }
 
 void AMarsCharacter::ShowNotification(const FText& Text, float DurationSeconds)
@@ -790,6 +949,412 @@ void AMarsCharacter::MarsTurn(float Yaw)
 	if (Controller)
 	{
 		Controller->SetControlRotation(FRotator(0.0f, Yaw, 0.0f));
+	}
+}
+
+void AMarsCharacter::MarsStoryStep(int32 Index)
+{
+	if (UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this))
+	{
+		Story->SetStepIndex(Index);
+		ShowNotification(FText::FromString(FString::Printf(TEXT("STORY STEP %d: %s"), Index, *Story->GetObjectiveText())), 3.0f);
+	}
+}
+
+void AMarsCharacter::MarsVentAmbush()
+{
+	TActorIterator<AMarsVentHatch> It(GetWorld());
+	if (!It)
+	{
+		return;
+	}
+	AMarsVentHatch* Hatch = *It;
+	// Crouched just inside the shaft, facing along it.
+	Crouch();
+	SetActorLocation(Hatch->GetActorTransform().TransformPosition(FVector(Hatch->InnerDepth + 70.0f, 0.0f, 60.0f)), false, nullptr, ETeleportType::TeleportPhysics);
+	if (Controller)
+	{
+		Controller->SetControlRotation(FRotator(-4.0f, Hatch->GetActorRotation().Yaw, 0.0f));
+	}
+	TWeakObjectPtr<AMarsVentHatch> WeakHatch(Hatch);
+	FTimerHandle Later;
+	GetWorldTimerManager().SetTimer(Later, FTimerDelegate::CreateWeakLambda(this, [WeakHatch]()
+	{
+		if (AMarsVentHatch* H = WeakHatch.Get())
+		{
+			H->StartAmbush();
+		}
+	}), 0.6f, false);
+}
+
+void AMarsCharacter::MarsVentFault(int32 Fault)
+{
+	AMarsVentHatch* Nearest = nullptr;
+	float Best = 1e12f;
+	for (TActorIterator<AMarsVentHatch> It(GetWorld()); It; ++It)
+	{
+		const float D = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
+		if (D < Best)
+		{
+			Best = D;
+			Nearest = *It;
+		}
+	}
+	if (Nearest)
+	{
+		Nearest->SetFault(static_cast<EMarsVentFault>(FMath::Clamp(Fault, 0, 3)));
+	}
+}
+
+void AMarsCharacter::MarsVentView(int32 Index, int32 Side)
+{
+	int32 i = 0;
+	for (TActorIterator<AMarsVentHatch> It(GetWorld()); It; ++It, ++i)
+	{
+		if (i != Index)
+		{
+			continue;
+		}
+		const FTransform Xf = It->GetActorTransform();
+		const bool bShaft = Side != 0;
+		if (bShaft)
+		{
+			Crouch();
+		}
+		// Room side: 1.9 m out, a little off-axis so the button panel shows. Shaft side: crouched 1.6 m in.
+		const FVector Stand = Xf.TransformPosition(bShaft ? FVector(It->InnerDepth + 160.0f, -15.0f, 60.0f) : FVector(-It->OuterDepth - 190.0f, -40.0f, 100.0f));
+		const FVector Target = Xf.TransformPosition(FVector(0.0f, bShaft ? 10.0f : 20.0f, 70.0f));
+		SetActorLocation(Stand, false, nullptr, ETeleportType::TeleportPhysics);
+		if (Controller)
+		{
+			Controller->SetControlRotation((Target - (Stand + FVector(0, 0, bShaft ? 30.0f : 60.0f))).Rotation());
+		}
+		return;
+	}
+}
+
+void AMarsCharacter::MarsResetHints()
+{
+	MarsHints::ResetAll();
+	ShowNotification(FText::FromString(TEXT("A.R.I.A. HINTS RESET")), 2.0f);
+}
+
+void AMarsCharacter::MarsVoiceSamples()
+{
+	// One operational update, one piece of history, banter, a goodnight and an alarm: rendered with the old flat
+	// delivery and with the human delivery pass, so the difference can be heard outside the game. (In game the
+	// warm in-room mix is added on top.)
+	static const TCHAR* const Lines[] =
+	{
+		TEXT("Morning, David. Oxygen is at ninety-six percent, the scrubbers are happy, and the dust storm moved east overnight. Nothing to worry about today."),
+		TEXT("In 1965 Alexei Leonov's suit ballooned on the first spacewalk and he couldn't get back in. He let air out of his own suit, a little at a time, and squeezed through. Slow hands. That's the trick."),
+		TEXT("Are you flirting with the station computer? Bold move, hitting on the one who controls your air. Keep going... I'm taking notes."),
+		TEXT("Goodnight, Dave. I'll keep the lights on. Sleep well, okay?"),
+		TEXT("Pressure drop in sector four! Get to the airlock - now. I've got you."),
+	};
+	const FString Dir = FPaths::ProjectSavedDir() / TEXT("VoiceSamples");
+	IFileManager::Get().MakeDirectory(*Dir, true);
+	auto WriteWav = [](const FString& Path, const TArray<float>& Pcm, int32 Rate)
+	{
+		TArray<uint8> Bytes;
+		const int32 DataBytes = Pcm.Num() * 2;
+		auto Put32 = [&Bytes](uint32 V) { for (int32 b = 0; b < 4; ++b) { Bytes.Add(static_cast<uint8>((V >> (8 * b)) & 0xFF)); } };
+		auto Put16 = [&Bytes](uint16 V) { Bytes.Add(static_cast<uint8>(V & 0xFF)); Bytes.Add(static_cast<uint8>(V >> 8)); };
+		auto PutTag = [&Bytes](const char* Tag) { for (int32 b = 0; b < 4; ++b) { Bytes.Add(static_cast<uint8>(Tag[b])); } };
+		PutTag("RIFF"); Put32(36 + DataBytes); PutTag("WAVE");
+		PutTag("fmt "); Put32(16); Put16(1); Put16(1); Put32(static_cast<uint32>(Rate)); Put32(static_cast<uint32>(Rate) * 2); Put16(2); Put16(16);
+		PutTag("data"); Put32(DataBytes);
+		for (const float S : Pcm)
+		{
+			Put16(static_cast<uint16>(static_cast<int16>(FMath::Clamp(S, -1.0f, 1.0f) * 32000.0f)));
+		}
+		return FFileHelper::SaveArrayToFile(Bytes, *Path);
+	};
+	for (int32 i = 0; i < static_cast<int32>(UE_ARRAY_COUNT(Lines)); ++i)
+	{
+		for (int32 Pass = 0; Pass < 2; ++Pass)
+		{
+			FMarsSpeechRequest Request;
+			Request.Text = Lines[i];
+			Request.bFemale = true;
+			Request.PreferredVoice = TEXT("Zira");
+			Request.Pitch = -2;
+			Request.Rate = Pass == 0 ? -2 : -1;
+			Request.bWarm = true;
+			Request.Expressiveness = Pass == 0 ? 0.0f : 1.0f;
+			if (Pass == 1)
+			{
+				Request.Pitch = -3;          // the current rich, warm profile (see UAriaVoiceComponent)
+				Request.Depth = 0.6f;
+				Request.Breathiness = 0.5f;
+			}
+			Request.Seed = 1234u + static_cast<uint32>(i);
+			TArray<float> Pcm;
+			int32 Rate = 22050;
+			if (!MarsSpeech::Render(Request, Pcm, Rate))
+			{
+				UE_LOG(LogMarsSurvival, Warning, TEXT("VOICE SAMPLE %d/%s: render failed"), i + 1, Pass == 0 ? TEXT("before") : TEXT("after"));
+				continue;
+			}
+			const FString Path = Dir / FString::Printf(TEXT("aria_%d_%s.wav"), i + 1, Pass == 0 ? TEXT("before") : TEXT("after"));
+			const bool bSaved = WriteWav(Path, Pcm, Rate);
+			UE_LOG(LogMarsSurvival, Display, TEXT("VOICE SAMPLE %d/%s: %.2f s %s"), i + 1, Pass == 0 ? TEXT("before") : TEXT("after"),
+				Pcm.Num() / static_cast<float>(FMath::Max(Rate, 1)), bSaved ? *Path : TEXT("(not saved)"));
+		}
+		FString Escaped = MarsSpeech::PrepareText(FString(Lines[i]).Replace(TEXT("..."), TEXT(" … ")).Replace(TEXT(" - "), TEXT(" — ")));
+		UE_LOG(LogMarsSurvival, Display, TEXT("VOICE XML %d: %s"), i + 1, *MarsSpeech::BuildProsodyXml(Escaped, 1.0f, true, 1234u + static_cast<uint32>(i)));
+	}
+	ShowNotification(FText::FromString(TEXT("VOICE SAMPLES WRITTEN TO SAVED/VOICESAMPLES")), 3.0f);
+}
+
+void AMarsCharacter::MarsGoTo(const FString& Module, float X, float Y, float Yaw, float Pitch)
+{
+	for (TActorIterator<AMarsBaseModule> It(GetWorld()); It; ++It)
+	{
+		if (It->GetModuleName().Contains(Module))
+		{
+			SetActorLocation(It->GetActorTransform().TransformPosition(FVector(X, Y, 100.0f)), false, nullptr, ETeleportType::TeleportPhysics);
+			if (Controller)
+			{
+				Controller->SetControlRotation(FRotator(Pitch, It->GetActorRotation().Yaw + Yaw, 0.0f));
+			}
+			return;
+		}
+	}
+}
+
+void AMarsCharacter::MarsUse(float HoldSeconds)
+{
+	UpdateInteractionFocus();
+	OnInteractPressed();
+	FTimerHandle Release;
+	GetWorldTimerManager().SetTimer(Release, FTimerDelegate::CreateWeakLambda(this, [this]() { OnInteractReleased(); }), FMath::Max(HoldSeconds, 0.05f), false);
+}
+
+void AMarsCharacter::MarsFeedGhost(int32 Feed)
+{
+	for (TActorIterator<AMarsCctvBank> It(GetWorld()); It; ++It)
+	{
+		It->SpawnFeedGhost(Feed);
+		return;
+	}
+}
+
+void AMarsCharacter::MarsMinigame(int32 Game)
+{
+	if (AMarsGameMode* GM = GetWorld()->GetAuthGameMode<AMarsGameMode>())
+	{
+		static const TCHAR* Titles[] = { TEXT("BIO-DOME  //  WATER THE FLOWERS"), TEXT("TREADMILL  //  CARDIO CONDITIONING"), TEXT("MED-BAY SYNTHESIZER  //  ANTI-PARASITIC SERUM"),
+			TEXT("COMM RELAY  //  REWIRE THE TRANSCEIVER"), TEXT("XENOLAB GLOVEBOX  //  UNPACK THE ICE CORE"), TEXT("MED-BAY  //  BIOMETRIC SCAN") };
+		const int32 Index = FMath::Clamp(Game, 0, static_cast<int32>(UE_ARRAY_COUNT(Titles)) - 1);
+		GM->OpenMinigame(static_cast<EMarsMinigame>(Index), Titles[Index], [](bool bSuccess)
+		{
+			UE_LOG(LogMarsSurvival, Log, TEXT("Dev minigame finished: %s"), bSuccess ? TEXT("success") : TEXT("aborted"));
+		});
+	}
+}
+
+void AMarsCharacter::MarsCctv(int32 Camera)
+{
+	AMarsGameMode* GM = GetWorld()->GetAuthGameMode<AMarsGameMode>();
+	for (TActorIterator<AMarsCctvBank> It(GetWorld()); It && GM; ++It)
+	{
+		if (!GM->GetCctv())
+		{
+			GM->OpenCctv(*It);
+		}
+		if (UMarsCctvWidget* Screen = GM->GetCctv())
+		{
+			Screen->DevSelect(FMath::Clamp(Camera, 1, It->GetFeedCount()) - 1);
+		}
+		return;
+	}
+}
+
+void AMarsCharacter::MarsCarry(const FString& Item, int32 bCrated)
+{
+	const int64 Value = StaticEnum<EMarsItemType>()->GetValueByNameString(Item);
+	if (Value == INDEX_NONE)
+	{
+		UE_LOG(LogMarsSurvival, Warning, TEXT("MarsCarry: unknown item '%s'"), *Item);
+		return;
+	}
+	if (IsCarrying())
+	{
+		EndCarry();
+	}
+	BeginCarry(static_cast<EMarsItemType>(Value), bCrated != 0);
+}
+
+void AMarsCharacter::MarsLookAt(const FString& ClassPart, int32 Index, float Distance)
+{
+	int32 Seen = 0;
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		AActor* Target = *It;
+		if (Target == this || !Target->GetClass()->GetName().Contains(ClassPart) || Seen++ < Index)
+		{
+			continue;
+		}
+		FVector Origin;
+		FVector Extent;
+		Target->GetActorBounds(true, Origin, Extent);
+		const float D = Distance > 0.0f ? Distance : FMath::Clamp(Extent.Size2D() * 1.7f + 60.0f, 110.0f, 420.0f);
+		const float FloorZ = Target->GetActorLocation().Z;
+		// Try its front, back and sides; stand where nothing blocks the view (and not inside a wall).
+		const FVector Dirs[4] = { Target->GetActorForwardVector(), -Target->GetActorForwardVector(), Target->GetActorRightVector(), -Target->GetActorRightVector() };
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(DevLookAt), false, this);
+		Params.AddIgnoredActor(Target);
+		FVector Stand = Origin + Dirs[0] * D;
+		for (const FVector& Dir : Dirs)
+		{
+			FVector Candidate = Origin + Dir.GetSafeNormal2D() * D;
+			Candidate.Z = FloorZ + 100.0f;
+			FHitResult Hit;
+			const bool bBlocked = GetWorld()->LineTraceSingleByChannel(Hit, FVector(Origin.X, Origin.Y, FloorZ + 140.0f), Candidate + FVector(0, 0, 40.0f), ECC_Visibility, Params);
+			const bool bInside = GetWorld()->OverlapAnyTestByChannel(Candidate, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(30.0f, 80.0f), Params);
+			if (!bBlocked && !bInside)
+			{
+				Stand = Candidate;
+				break;
+			}
+		}
+		Stand.Z = FloorZ + 100.0f;
+		SetActorLocation(Stand, false, nullptr, ETeleportType::TeleportPhysics);
+		if (AController* PC = GetController())
+		{
+			const FVector Eye = Stand + FVector(0, 0, 64.0f);
+			PC->SetControlRotation((Origin - Eye).Rotation());
+		}
+		UE_LOG(LogMarsSurvival, Log, TEXT("MarsLookAt: %s at %.0f cm"), *Target->GetName(), D);
+		return;
+	}
+	UE_LOG(LogMarsSurvival, Warning, TEXT("MarsLookAt: no actor #%d matching '%s'"), Index, *ClassPart);
+}
+
+void AMarsCharacter::MarsHatch(const FString& Item)
+{
+	for (TActorIterator<AMarsTrackedRover> It(GetWorld()); It; ++It)
+	{
+		AMarsTrackedRover* Rover = *It;
+		const int64 Value = Item.IsEmpty() ? INDEX_NONE : StaticEnum<EMarsItemType>()->GetValueByNameString(Item);
+		if (Value != INDEX_NONE)
+		{
+			Rover->AddCargo(static_cast<EMarsItemType>(Value), 1);
+		}
+		// Behind the rover, facing its rear hatch.
+		const FTransform Xf = Rover->GetActorTransform();
+		SetActorLocation(Xf.TransformPosition(FVector(-470.0f, 0.0f, 0.0f)), false, nullptr, ETeleportType::TeleportPhysics);
+		if (AController* PC = GetController())
+		{
+			PC->SetControlRotation(FRotator(-16.0f, Xf.Rotator().Yaw, 0.0f));
+		}
+		// Same path as pressing E there: at the rear the rover's interaction works the hatch.
+		IMarsInteractable::Execute_Interact(Rover, this);
+		return;
+	}
+}
+
+void AMarsCharacter::MarsMorale(const FString& Trigger)
+{
+	if (UAriaSubsystem* Aria = GetWorld()->GetSubsystem<UAriaSubsystem>())
+	{
+		Aria->DevMorale(Trigger);
+	}
+}
+
+void AMarsCharacter::MarsDoffSuit()
+{
+	if (Suit && Suit->IsSuitDonned())
+	{
+		Suit->DoffSuit();
+	}
+}
+
+void AMarsCharacter::MarsSkipTutorial()
+{
+	if (AMarsTutorialManager* Tut = AMarsTutorialManager::Get(this))
+	{
+		Tut->SkipTutorial();
+	}
+}
+
+void AMarsCharacter::MarsSetHour(float Hour)
+{
+	if (UMarsEnvironmentSubsystem* Env = GetWorld()->GetSubsystem<UMarsEnvironmentSubsystem>())
+	{
+		const float Now = Env->GetLocalSolarTimeHours();
+		const float Skip = FMath::Fmod(Hour - Now + 24.0f, 24.0f);
+		Env->SkipHours(Skip);
+	}
+}
+
+void AMarsCharacter::MarsEncounter()
+{
+	if (UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this))
+	{
+		Story->ForceEncounter();
+	}
+}
+
+void AMarsCharacter::MarsFire()
+{
+	if (EquippedItem)
+	{
+		EquippedItem->StartPrimary();
+		EquippedItem->StopPrimary();
+	}
+}
+
+void AMarsCharacter::MarsHoldFire(float Seconds)
+{
+	if (!EquippedItem)
+	{
+		return;
+	}
+	EquippedItem->StartPrimary();
+	TWeakObjectPtr<AMarsEquipment> Item = EquippedItem;
+	FTimerHandle Handle;
+	GetWorldTimerManager().SetTimer(Handle, [Item]()
+	{
+		if (Item.IsValid())
+		{
+			Item->StopPrimary();
+		}
+	}, FMath::Max(Seconds, 0.1f), false);
+}
+
+void AMarsCharacter::MarsPlayLog(const FString& Tag)
+{
+	const FName TagName(*Tag.Replace(TEXT("-"), TEXT("_")));
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (It->ActorHasTag(TagName) && It->Implements<UMarsInteractable>())
+		{
+			IMarsInteractable::Execute_Interact(*It, this);
+			return;
+		}
+	}
+}
+
+void AMarsCharacter::MarsRoverTo(const FString& Tag)
+{
+	AActor* Site = nullptr;
+	const FName TagName(*Tag.Replace(TEXT("-"), TEXT("_")));
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (It->ActorHasTag(TagName))
+		{
+			Site = *It;
+			break;
+		}
+	}
+	for (TActorIterator<AMarsTrackedRover> It(GetWorld()); It && Site; ++It)
+	{
+		const FVector At = Site->GetActorLocation() + FVector(-900.0f, 0.0f, 260.0f);
+		It->PlaceRover(FTransform(FRotator(0.0f, 0.0f, 0.0f), At));
+		SetActorLocation(At + FVector(0.0f, -400.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		break;
 	}
 }
 
@@ -960,6 +1525,17 @@ void AMarsCharacter::OnToggleHUD()
 		if (AMarsHUD* Hud = Cast<AMarsHUD>(PC->GetHUD()))
 		{
 			Hud->ToggleMinimalHUD();
+		}
+	}
+}
+
+void AMarsCharacter::OnToggleMap()
+{
+	if (APlayerController* PC = Cast<APlayerController>(Controller))
+	{
+		if (AMarsHUD* Hud = Cast<AMarsHUD>(PC->GetHUD()))
+		{
+			Hud->ToggleMap();
 		}
 	}
 }
@@ -1185,6 +1761,7 @@ namespace
 		case EMarsItemType::WaterPouch:
 		case EMarsItemType::FoodRation:
 		case EMarsItemType::ChlorellaPaste:
+		case EMarsItemType::AntiParasiticSerum:
 			return true;
 		default:
 			return false;
@@ -1201,7 +1778,8 @@ FString AMarsCharacter::GetInventoryUseLabel(EMarsItemType ItemType) const
 	case EMarsItemType::FoodRation:
 	case EMarsItemType::ChlorellaPaste:         return TEXT("EAT");
 	case EMarsItemType::MethyleneBlueCartridge:
-	case EMarsItemType::NeuroAntitoxin:         return TEXT("INJECT");
+	case EMarsItemType::NeuroAntitoxin:
+	case EMarsItemType::AntiParasiticSerum:     return TEXT("INJECT");
 	case EMarsItemType::Amifostine:             return TEXT("USE AUTO-INJECTOR");
 	case EMarsItemType::IodinePills:            return TEXT("TAKE PILLS");
 	default:                                    return TEXT("TAKE IN HAND / EXAMINE");
@@ -1223,7 +1801,7 @@ EMarsInventoryUse AMarsCharacter::UseInventoryItem(EMarsItemType ItemType)
 	if (IsConsumableItem(ItemType))
 	{
 		if (ItemType == EMarsItemType::MethyleneBlueCartridge || ItemType == EMarsItemType::IodinePills
-			|| ItemType == EMarsItemType::NeuroAntitoxin || ItemType == EMarsItemType::Amifostine)
+			|| ItemType == EMarsItemType::NeuroAntitoxin || ItemType == EMarsItemType::Amifostine || ItemType == EMarsItemType::AntiParasiticSerum)
 		{
 			SelectedMedication = ItemType;
 		}
@@ -1279,8 +1857,162 @@ void AMarsCharacter::AssignBeltSlot(int32 Index, EMarsItemType ItemType)
 
 void AMarsCharacter::OnInventory()
 {
+	if (HandsFull())
+	{
+		return;
+	}
 	if (AMarsGameMode* GM = GetWorld()->GetAuthGameMode<AMarsGameMode>())
 	{
 		GM->ToggleInventory();
+	}
+}
+
+// ----------------------------------------------------------------------------
+// Two-handed carry
+// ----------------------------------------------------------------------------
+
+bool AMarsCharacter::HandsFull()
+{
+	if (!IsCarrying())
+	{
+		return false;
+	}
+	ShowNotification(FText::FromString(FString::Printf(TEXT("HANDS FULL - YOU ARE CARRYING THE %s. X TO SET IT DOWN"),
+		*(AMarsCargoCrate::SampleName(CarriedItem).ToUpper() + (bCarriedCrated ? TEXT(" CRATE") : TEXT(""))))), 2.0f);
+	return true;
+}
+
+void AMarsCharacter::OnHolsterKey()
+{
+	if (IsCarrying())
+	{
+		SetDownCarried();
+		return;
+	}
+	Holster();
+}
+
+bool AMarsCharacter::BeginCarry(EMarsItemType Item, bool bCrated)
+{
+	if (bIsDead || IsCarrying() || Item == EMarsItemType::None)
+	{
+		return false;
+	}
+	if (IsInspecting())
+	{
+		EndInspect();
+	}
+	Holster();
+	CarriedItem = Item;
+	bCarriedCrated = bCrated;
+	CarryBobTime = 0.0f;
+	RebuildCarryModel();
+	if (AudioManager)
+	{
+		AudioManager->PlayRatchet();
+	}
+	return true;
+}
+
+void AMarsCharacter::EndCarry()
+{
+	CarriedItem = EMarsItemType::None;
+	bCarriedCrated = false;
+	if (CarryModel)
+	{
+		CarryModel->Destroy();
+		CarryModel = nullptr;
+	}
+}
+
+void AMarsCharacter::SetCarriedCrated(bool bCrated)
+{
+	if (!IsCarrying())
+	{
+		return;
+	}
+	bCarriedCrated = bCrated;
+	RebuildCarryModel();
+}
+
+void AMarsCharacter::SetDownCarried()
+{
+	if (!IsCarrying())
+	{
+		return;
+	}
+	const FRotator Facing(0.0f, GetActorRotation().Yaw, 0.0f);
+	FVector Where = GetActorLocation() + Facing.Vector() * 75.0f;
+	FHitResult Floor;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(SetDownTrace), false, this);
+	if (GetWorld()->LineTraceSingleByChannel(Floor, Where, Where - FVector(0, 0, 400.0f), ECC_Visibility, Params))
+	{
+		Where = Floor.ImpactPoint;
+	}
+	// The crate's root box is centred 20 cm above its base.
+	AMarsCargoCrate::SpawnCrate(GetWorld(), FTransform(FRotator(0.0f, Facing.Yaw + 90.0f, 0.0f), Where + FVector(0, 0, 20.0f)), CarriedItem, bCarriedCrated, false);
+	EndCarry();
+	if (AudioManager)
+	{
+		AudioManager->PlayFootstep(1.4f);
+	}
+	ShowNotification(FText::FromString(TEXT("SET DOWN - E TO PICK IT UP AGAIN")), 2.0f);
+}
+
+void AMarsCharacter::RebuildCarryModel()
+{
+	if (CarryModel)
+	{
+		CarryModel->Destroy();
+		CarryModel = nullptr;
+	}
+	if (!IsCarrying() || !FirstPersonCamera)
+	{
+		return;
+	}
+	if (AMarsCargoCrate* Held = AMarsCargoCrate::SpawnCrate(GetWorld(), FirstPersonCamera->GetComponentTransform(), CarriedItem, bCarriedCrated, true))
+	{
+		Held->AttachToComponent(FirstPersonCamera, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+		// Long axis across your view, gloves at both ends; forearms come back toward the camera.
+		Held->SetActorRelativeLocation(CarryHoldOffset());
+		Held->SetActorRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
+		CarryModel = Held;
+	}
+}
+
+FVector AMarsCharacter::CarryHoldOffset() const
+{
+	// A crate is tall enough to show from chest height; a shallow open sample tray is held higher and closer,
+	// or it would sit below the bottom of the screen.
+	// (The crate actor's model sits 20 cm below its origin, so the tray ends up about 22 degrees below centre.)
+	return bCarriedCrated ? FVector(62.0f, 0.0f, -38.0f) : FVector(72.0f, 0.0f, -6.0f);
+}
+
+void AMarsCharacter::UpdateCarryModel(float DeltaTime)
+{
+	if (!CarryModel)
+	{
+		return;
+	}
+	const float Speed01 = FMath::Clamp(GetVelocity().Size2D() / 300.0f, 0.0f, 1.0f);
+	CarryBobTime += DeltaTime * (1.0f + 7.0f * Speed01);
+	const float Bob = FMath::Sin(CarryBobTime) * Speed01;
+	CarryModel->SetActorRelativeLocation(CarryHoldOffset() + FVector(0.0f, Bob * 1.2f, -FMath::Abs(Bob) * 2.2f));
+	CarryModel->SetActorRelativeRotation(FRotator(0.0f, 90.0f, Bob * 2.0f));
+}
+
+void AMarsCharacter::MarsWalk(float Seconds)
+{
+	DevWalkTime = FMath::Max(Seconds, 0.1f);
+	UE_LOG(LogMarsSurvival, Log, TEXT("MarsWalk from %s in %s"), *GetActorLocation().ToCompactString(), CurrentModule.IsValid() ? *CurrentModule->GetModuleName() : TEXT("(outside)"));
+	if (const UMarsStationSubsystem* Station = GetWorld()->GetSubsystem<UMarsStationSubsystem>())
+	{
+		for (AMarsBaseModule* M : Station->GetModules())
+		{
+			if (M && M->IsPointInside(FirstPersonCamera->GetComponentLocation(), 0.0f))
+			{
+				UE_LOG(LogMarsSurvival, Log, TEXT("MarsWalk: eye inside %s"), *M->GetModuleName());
+			}
+		}
 	}
 }

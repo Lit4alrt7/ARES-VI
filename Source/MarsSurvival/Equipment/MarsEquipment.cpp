@@ -22,7 +22,9 @@ AMarsEquipment::AMarsEquipment()
 void AMarsEquipment::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
-	AMarsPropBuilder::BuildProp(ViewRoot, ViewModelKind, 1.0f, false, 0.22f);
+	// A faint self-light keeps the tool readable in a dark module without flattening it: the parts still get
+	// their surface response (grain, roughness, specular) and real shading from the room's lights.
+	AMarsPropBuilder::BuildProp(ViewRoot, ViewModelKind, 1.0f, false, 0.08f);
 	if (bShowHand)
 	{
 		BuildSuitHand();
@@ -56,7 +58,7 @@ void AMarsEquipment::BuildSuitHand()
 	const FLinearColor Ring(0.5f, 0.52f, 0.55f);
 	const FLinearColor Accent(0.9f, 0.38f, 0.08f);
 	const float W = GripWidth;
-	auto Add = [Grip](S Shape, const FVector& L, const FVector& Sz, const FRotator& R, const FLinearColor& C, float E = 0.15f, float Rough = 0.9f, float Metallic = 0.0f)
+	auto Add = [Grip](S Shape, const FVector& L, const FVector& Sz, const FRotator& R, const FLinearColor& C, float E = 0.07f, float Rough = 0.9f, float Metallic = 0.0f)
 	{
 		AMarsPropBuilder::SetSurface(AMarsPropBuilder::AddPart(Grip, Shape, L, Sz, R, C, E), Rough, Metallic);
 	};
@@ -73,7 +75,7 @@ void AMarsEquipment::BuildSuitHand()
 	}
 	Add(S::Box, FVector(1.6f, W * 0.5f + 0.4f, 3.6f), FVector(4.2f, 1.1f, 1.3f), FRotator(0, 0, 0), Glove);          // index finger along frame
 	Add(S::Box, FVector(0.8f, -(W * 0.5f + 0.7f), 3.9f), FVector(4.4f, 1.2f, 1.4f), FRotator(0, -6, 0), Glove);     // thumb
-	Add(S::Box, FVector(-0.2f, W * 0.5f + 1.45f, 0.0f), FVector(3.0f, 0.2f, 2.0f), FRotator::ZeroRotator, Accent, 1.0f); // glove patch
+	Add(S::Box, FVector(-0.2f, W * 0.5f + 1.45f, 0.0f), FVector(3.0f, 0.2f, 2.0f), FRotator::ZeroRotator, Accent, 0.1f, 0.8f); // glove patch (printed, not lit)
 
 	// Wrist + forearm direction: back toward the camera, down and slightly right.
 	const FVector WristPos(-3.6f, 1.2f, -2.6f);

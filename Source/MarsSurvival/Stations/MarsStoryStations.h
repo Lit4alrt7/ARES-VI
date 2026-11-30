@@ -95,6 +95,7 @@ class MARSSURVIVAL_API AMarsRestTerminal : public AMarsStationBase
 
 public:
 	AMarsRestTerminal();
+	virtual void Tick(float DeltaTime) override;
 	virtual void Interact_Implementation(AMarsCharacter* C) override;
 	virtual void InteractHold_Implementation(AMarsCharacter* C, float DeltaSeconds) override;
 	virtual FText GetInteractionPrompt_Implementation(AMarsCharacter* C) const override;
@@ -106,4 +107,23 @@ private:
 	int32 TargetIndex = 2;
 	float HoldTime = 0.0f;
 	double LastHoldTime = 0.0;
+	float RestCooldown = 0.0f;
+};
+
+/** Med-Bay medical database: how the Martian bio-agent attacks the body and how to treat it (E = next page). */
+UCLASS(Blueprintable)
+class MARSSURVIVAL_API AMarsMedicalDatabase : public AMarsStationBase
+{
+	GENERATED_BODY()
+
+public:
+	AMarsMedicalDatabase();
+	virtual void Interact_Implementation(AMarsCharacter* C) override;
+	virtual FText GetInteractionPrompt_Implementation(AMarsCharacter* C) const override;
+
+protected:
+	virtual FString GetScreenText() const override;
+
+private:
+	int32 Page = -1;
 };

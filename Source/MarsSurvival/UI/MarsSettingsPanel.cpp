@@ -101,6 +101,14 @@ TArray<FMarsSettingsPanel::FRow> FMarsSettingsPanel::BuildRows() const
 		Add(TEXT("A.R.I.A. voice"), Pct(S.VoiceVolume), S.VoiceVolume);
 		Add(TEXT("Music"), Pct(S.MusicVolume), S.MusicVolume);
 		Add(TEXT("Subtitles (A.R.I.A. text)"), OnOff(S.bSubtitles));
+		{
+			static const TCHAR* Styles[] = { TEXT("MALE (CLEAR)"), TEXT("FEMALE (WARM)"), TEXT("CLASSIC SYNTH"), TEXT("OFF - TEXT ONLY") };
+			static const TCHAR* Rates[] = { TEXT("SLOW"), TEXT("RELAXED"), TEXT("NORMAL"), TEXT("BRISK"), TEXT("FAST") };
+			static const TCHAR* Chatter[] = { TEXT("MINIMAL"), TEXT("NORMAL"), TEXT("VERBOSE") };
+			Add(TEXT("A.R.I.A. voice type"), Styles[FMath::Clamp(S.AriaVoiceStyle, 0, 3)]);
+			Add(TEXT("A.R.I.A. speech speed"), Rates[FMath::Clamp(S.AriaVoiceRate + 2, 0, 4)]);
+			Add(TEXT("A.R.I.A. chatter"), Chatter[FMath::Clamp(S.AriaChatter, 0, 2)]);
+		}
 		break;
 
 	case ETab::Display:
@@ -121,6 +129,8 @@ TArray<FMarsSettingsPanel::FRow> FMarsSettingsPanel::BuildRows() const
 
 	case ETab::Gameplay:
 		Add(TEXT("Inspect new items on pickup"), OnOff(S.bInspectNewItems));
+		Add(TEXT("A.R.I.A. humour setting"), FString::Printf(TEXT("%d%%"), S.AriaHumour), S.AriaHumour / 100.0f);
+		Add(TEXT("A.R.I.A. honesty setting"), FString::Printf(TEXT("%d%%"), S.AriaHonesty), S.AriaHonesty / 100.0f);
 		Add(TEXT("RESET ALL SETTINGS"), TEXT(""), -1.0f, true);
 		break;
 
@@ -176,6 +186,9 @@ void FMarsSettingsPanel::Adjust(int32 RowIndex, int32 Dir, UWorld* World)
 		case 3: Step(S.VoiceVolume, 0.05f, 0.0f, 1.0f); break;
 		case 4: Step(S.MusicVolume, 0.05f, 0.0f, 1.0f); break;
 		case 5: S.bSubtitles = !S.bSubtitles; break;
+		case 6: S.AriaVoiceStyle = (S.AriaVoiceStyle + Dir + 4) % 4; break;
+		case 7: S.AriaVoiceRate = FMath::Clamp(S.AriaVoiceRate + Dir, -2, 2); break;
+		case 8: S.AriaChatter = (S.AriaChatter + Dir + 3) % 3; break;
 		}
 		Commit(World);
 		break;
@@ -213,11 +226,14 @@ void FMarsSettingsPanel::Adjust(int32 RowIndex, int32 Dir, UWorld* World)
 		break;
 
 	case ETab::Gameplay:
-		if (RowIndex == 0)
+		switch (RowIndex)
 		{
-			S.bInspectNewItems = !S.bInspectNewItems;
-			Commit(World);
+		case 0: S.bInspectNewItems = !S.bInspectNewItems; break;
+		case 1: S.AriaHumour = FMath::Clamp(S.AriaHumour + Dir * 5, 0, 100); break;
+		case 2: S.AriaHonesty = FMath::Clamp(S.AriaHonesty + Dir * 5, 0, 100); break;
+		default: return;
 		}
+		Commit(World);
 		break;
 
 	default:
@@ -242,7 +258,7 @@ void FMarsSettingsPanel::Activate(int32 RowIndex, UWorld* World)
 		}
 		return;
 	}
-	if (Tab == ETab::Gameplay && RowIndex == 1)
+	if (Tab == ETab::Gameplay && RowIndex == NumRows - 1)
 	{
 		FMarsUserSettings& S = FMarsUserSettings::Get();
 		S = FMarsUserSettings();

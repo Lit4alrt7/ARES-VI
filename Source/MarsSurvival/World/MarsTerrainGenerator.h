@@ -102,6 +102,8 @@ protected:
 
 private:
 	float SampleHeightLocal(float X, float Y) const;
+	/** Terrain without the crash-site pads (the pads level to this height at their centres). */
+	float SampleNaturalHeight(float X, float Y) const;
 	void BuildCraters();
 	void BuildMesh();
 	void ScatterBoulders();

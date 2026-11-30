@@ -85,6 +85,9 @@ void URetroPostProcessComponent::TickComponent(float DeltaTime, ELevelTick TickT
 			Nausea = Stage >= 3 ? 0.4f + 0.4f * (Stage - 3) : 0.0f;
 			Tunnel = Stage >= 3 ? 0.5f + 0.5f * (Stage - 3) : 0.0f;
 			Distortion = Stage >= 4 ? 1.0f : (Stage == 3 ? 0.12f : 0.0f);
+			// A phantom strike slams the vision down to a tunnel that slowly reopens; accumulated trauma lingers.
+			Tunnel = FMath::Max(Tunnel, FMath::Max(Bio->GetShockFlash() * 0.95f, Bio->PsychosomaticTrauma * 0.45f));
+			Distortion = FMath::Max(Distortion, Bio->GetShockFlash() * 0.35f);
 			if (Bio->IsDead())
 			{
 				Hypoxia = 1.0f;

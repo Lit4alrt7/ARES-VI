@@ -31,12 +31,14 @@ FString AMedicalBayModule::RunBloodPanel(const UPlayerBiometricsComponent* Bio) 
 
 TArray<EMarsItemType> AMedicalBayModule::GetAvailableRecipes() const
 {
-	TArray<EMarsItemType> Recipes = { EMarsItemType::MethyleneBlueCartridge, EMarsItemType::IodinePills };
+	// Sealant is always printable: a breach must never be unsealable for lack of cartridges.
+	TArray<EMarsItemType> Recipes = { EMarsItemType::MethyleneBlueCartridge, EMarsItemType::IodinePills, EMarsItemType::SealantCartridge };
 	const UMarsStationSubsystem* Station = GetStation();
 	if (Station && Station->IsBioAgentCharacterized())
 	{
 		Recipes.Add(EMarsItemType::NeuroAntitoxin);
 		Recipes.Add(EMarsItemType::Amifostine);
+		Recipes.Add(EMarsItemType::AntiParasiticSerum); // also consumes a deep-core sample (bioprinter station)
 	}
 	return Recipes;
 }
@@ -79,6 +81,22 @@ int32 AMedicalBayModule::CollectOutput(UMarsInventoryComponent* Inventory)
 
 void AMedicalBayModule::TickModuleSystems(float RealDeltaTime, float GameDeltaSeconds)
 {
+	// The biomass recycler slowly reclaims feedstock (one unit every few hours), so a 12-Sol
+	// campaign can never run the printer dry for good.
+	if (BioprinterFeedstock < MaxBioprinterFeedstock)
+	{
+		FeedstockRegenHours += GameDeltaSeconds / MarsTime::SecondsPerHour;
+		if (FeedstockRegenHours >= FeedstockRegenIntervalHours)
+		{
+			FeedstockRegenHours = 0.0f;
+			++BioprinterFeedstock;
+		}
+	}
+	else
+	{
+		FeedstockRegenHours = 0.0f;
+	}
+
 	if (!IsSynthesizing())
 	{
 		return;

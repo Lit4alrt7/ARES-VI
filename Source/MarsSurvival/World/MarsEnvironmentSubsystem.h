@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "Core/MarsTime.h"
 #include "MarsEnvironmentSubsystem.generated.h"
 
 class AExponentialHeightFog;
@@ -104,7 +105,7 @@ public:
 
 	/** Game seconds per real second. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mars Environment|Tuning")
-	float TimeScale = 60.0f;
+	float TimeScale = MarsTime::DefaultTimeScale;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mars Environment|Tuning")
 	float StartTimeHours = 7.5f;

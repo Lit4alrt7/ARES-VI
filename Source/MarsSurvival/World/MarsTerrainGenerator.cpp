@@ -1,4 +1,5 @@
 #include "World/MarsTerrainGenerator.h"
+#include "World/MarsWreck.h"
 
 #include "ProceduralMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -76,11 +77,36 @@ void AMarsTerrainGenerator::BuildCraters()
 				break;
 			}
 		}
+		// No crater under a crash site: neutralised (kept in the list, so every other crater and boulder stays put).
+		for (const FMarsWreckSite& Site : AMarsWreck::GetSites())
+		{
+			if (FVector2D::Distance(Crater.Center, Site.Location) < Crater.Radius * 1.6f + Site.PadRadius * 1.8f)
+			{
+				Crater.Depth = 0.0f;
+				Crater.Radius = 1.0f;
+			}
+		}
 		Craters.Add(Crater);
 	}
 }
 
 float AMarsTerrainGenerator::SampleHeightLocal(float X, float Y) const
+{
+	float Height = SampleNaturalHeight(X, Y);
+	// Crash sites: each wreck lies on a pad levelled to the ground height at its centre, blended out smoothly.
+	for (const FMarsWreckSite& Site : AMarsWreck::GetSites())
+	{
+		const float D = FVector2D::Distance(FVector2D(X, Y), Site.Location);
+		if (D < Site.PadRadius * 1.8f)
+		{
+			const float PadZ = SampleNaturalHeight(Site.Location.X, Site.Location.Y);
+			Height = FMath::Lerp(PadZ, Height, FMath::SmoothStep(Site.PadRadius, Site.PadRadius * 1.8f, D));
+		}
+	}
+	return Height;
+}
+
+float AMarsTerrainGenerator::SampleNaturalHeight(float X, float Y) const
 {
 	const float Offset = static_cast<float>(Seed % 997) * 13.37f;
 
@@ -263,6 +289,16 @@ void AMarsTerrainGenerator::ScatterBoulders()
 		const FVector Location(XY.X, XY.Y, SampleHeightLocal(XY.X, XY.Y) + Scale * 20.0f);
 		const FRotator Rotation(Rng.FRandRange(-30.0f, 30.0f), Rng.FRandRange(0.0f, 360.0f), Rng.FRandRange(-30.0f, 30.0f));
 		const FVector Scale3D(Scale * Rng.FRandRange(0.7f, 1.3f), Scale * Rng.FRandRange(0.7f, 1.3f), Scale * Rng.FRandRange(0.4f, 0.9f));
+		// Keep the crash-site pads clear (after the draws, so the rest of the field is unchanged).
+		bool bOnSite = false;
+		for (const FMarsWreckSite& Site : AMarsWreck::GetSites())
+		{
+			bOnSite |= FVector2D::Distance(XY, Site.Location) < Site.PadRadius * 1.3f;
+		}
+		if (bOnSite)
+		{
+			continue;
+		}
 		Boulders->AddInstance(FTransform(Rotation, Location, Scale3D));
 	}
 

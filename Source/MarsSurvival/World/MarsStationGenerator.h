@@ -74,6 +74,7 @@ private:
 	AActor* SpawnPropTinted(uint8 PropKind, AMarsBaseModule* Module, const FVector& LocalPos, const FRotator& LocalRot, const FLinearColor& Tint, const FVector& Extent, bool bCollision = false);
 	AActor* SpawnLocker(AMarsBaseModule* Module, float LocalX, int32 WallSide, uint8 PropKind, const FString& Name, const TArray<struct FMarsInventorySlot>& Contents, FName Tag = NAME_None);
 	void DecorateSector(AMarsBaseModule* M);
+	void DecorateExterior(AMarsBaseModule* M, bool bRoofServices = true);
 	void SpawnReconPad(AMarsBaseModule* Airlock);
 	void PlaceNavigationArrows(const TArray<AMarsBaseModule*>& RingModules, const TArray<int32>& TargetIdx, const TArray<FString>& TargetNames, const TArray<FLinearColor>& TargetColors);
 
@@ -93,6 +94,11 @@ private:
 		bool bDuct = false;
 		bool bJunction = false;
 		int32 JunctionIndex = -1;
+		// Upper deck and vertical links.
+		bool bFrontWindow = false, bCeilingOpening = false, bFloorOpening = false, bGlassCeiling = false;
+		FVector4 CeilingOpening = FVector4(0, 0, 0, 0), FloorOpening = FVector4(0, 0, 0, 0);
+		FVector2D RightDoorSize = FVector2D::ZeroVector, FrontDoorSize = FVector2D::ZeroVector;
+		FVector WindowSize = FVector::ZeroVector;
 	};
 
 	AMarsBaseModule* SpawnModule(const FPlan& Plan);
@@ -101,7 +107,20 @@ private:
 	AActor* SpawnProp(uint8 PropKind, AMarsBaseModule* Module, float LocalX, int32 WallSide, float Inset, float Scale = 1.0f);
 	AActor* SpawnPropAt(uint8 PropKind, AMarsBaseModule* Module, const FVector& LocalPos, const FRotator& LocalRot, float Scale, bool bCollision);
 	AActor* SpawnPickup(EMarsItemType Item, int32 Count, AMarsBaseModule* Module, const FVector& LocalPos);
+	/** A pot, trough or raised bed of plants (uint8 = EMarsPlanterStyle / EMarsFlora, kept out of this header). */
+	AActor* SpawnPlanter(AMarsBaseModule* Module, const FVector& LocalPos, float LocalYaw, uint8 Style, uint8 Species, uint8 SecondSpecies, const FVector& Size,
+		float PlantScale, const FLinearColor& Color);
+	/** True when a wall position is clear of that wall's side doorway. */
+	static bool WallSpotFree(const AMarsBaseModule* Module, float LocalX, int32 WallSide, float Clearance = 220.0f);
 	void PopulateModule(AMarsBaseModule* Module, bool bDuct);
 	void AddDetail(AMarsBaseModule* Module, bool bDuct);
+	/** Vent hatches (two-sided buttons, breakdowns, ambush trigger) at both ends of a maintenance shaft. */
+	void SpawnVentHatches(AMarsBaseModule* Shaft);
+	/** Floor 2: doorways for the stairwell and vent chute on junction J-4 (before the ring spawns). */
+	void PlanUpperDeckLinks(TArray<FPlan>& Ring);
+	/** Floor 2 over side D: rooms, stair tower, ladder chute, roof catwalk (after the ring spawns). */
+	void BuildUpperDeck(const TArray<FPlan>& Ring, const TArray<AMarsBaseModule*>& RingModules);
+	/** Floor 1 modules with Floor 2 on top (no rooftop services on them). */
+	TSet<const AMarsBaseModule*> UnderUpperDeck;
 	void Track(AActor* Actor);
 };

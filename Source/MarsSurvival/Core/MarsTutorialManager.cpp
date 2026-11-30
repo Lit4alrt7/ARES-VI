@@ -70,8 +70,8 @@ void AMarsTutorialManager::BuildSteps()
 		S.Title = TEXT("MED-BAY");
 		S.Icon = 2;
 		S.Science = TEXT("Perchlorate turns haemoglobin into methaemoglobin - blood goes brown and cannot carry O2.");
-		S.Tasks = { Task(TEXT("Scan yourself on the Med-Bay scanner bed (E)"), TEXT("ScannerUsed")),
-		            Task(TEXT("Print Methylene Blue at the bioprinter (hold E)"), TEXT("MBPrinted"), true),
+		S.Tasks = { Task(TEXT("Scan yourself on the Med-Bay scanner bed (E, then the scan task)"), TEXT("ScannerUsed")),
+		            Task(TEXT("Mix Methylene Blue at the bioprinter (hold E, mix it, then hold E to collect)"), TEXT("MBPrinted"), true),
 		            Task(TEXT("Inject it from your med-kit (hold H)"), TEXT("MBInjected")) };
 		Steps.Add(S);
 	}
@@ -82,6 +82,17 @@ void AMarsTutorialManager::BuildSteps()
 		S.Science = TEXT("At -80 C night, rubber seals shrink and leak. Re-torque the flanges before it gets that cold.");
 		S.Tasks = { Task(TEXT("Torque a bulkhead flange (press 3, hold LMB)"), TEXT("SealsTorqued")),
 		            Task(TEXT("Patch a hull puncture if you find one (press 2)"), TEXT("HullPatched"), true) };
+		Steps.Add(S);
+	}
+	{
+		FMarsTutorialStep S;
+		S.Title = TEXT("UPPER DECK");
+		S.Icon = 0;
+		S.Science = TEXT("Floor 2 sits 3.6 m above the ring: the best view on the base, A.R.I.A.'s core, and a garden under real daylight.");
+		S.Tasks = { Task(TEXT("Climb the stairwell to Floor 2 (off the crew quarters)"), TEXT("ReachedUpperDeck")),
+		            Task(TEXT("Scan the horizon at the Observation Deck (E)"), TEXT("ObservationScan")),
+		            Task(TEXT("Visit A.R.I.A. at her core (E)"), TEXT("AriaCoreVisited")),
+		            Task(TEXT("Water the oxygen garden in the upper dome (E)"), TEXT("OxygenGardenTended"), true) };
 		Steps.Add(S);
 	}
 }

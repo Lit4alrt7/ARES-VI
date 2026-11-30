@@ -31,7 +31,11 @@ enum class EMarsItemType : uint8
 	ChlorellaPaste          UMETA(DisplayName = "Chlorella Paste"),
 	NeuroAntitoxin          UMETA(DisplayName = "Neuro-Antitoxin"),
 	Amifostine              UMETA(DisplayName = "Amifostine"),
-	BioAgentCulture         UMETA(DisplayName = "Bio-Agent Culture")
+	BioAgentCulture         UMETA(DisplayName = "Bio-Agent Culture"),
+	// Rover expeditions (appended)
+	IceCoreSample           UMETA(DisplayName = "Ice Core"),
+	DeepCoreSample          UMETA(DisplayName = "Deep Core Sample"),
+	AntiParasiticSerum      UMETA(DisplayName = "Anti-Parasitic Serum")
 };
 
 UENUM(BlueprintType)

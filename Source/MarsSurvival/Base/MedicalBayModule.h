@@ -53,6 +53,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Medical Bay")
 	int32 BioprinterFeedstock = 10;
 
+	/** The biomass recycler refills feedstock up to this cap. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Medical Bay")
+	int32 MaxBioprinterFeedstock = 10;
+
+	/** Game hours per reclaimed feedstock unit. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Medical Bay")
+	float FeedstockRegenIntervalHours = 6.0f;
+
 	/** Game hours per synthesis. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Medical Bay")
 	float SynthesisDurationHours = 0.75f;
@@ -70,6 +78,7 @@ protected:
 private:
 	EMarsItemType ActiveRecipe = EMarsItemType::None;
 	float SynthesisRemainingHours = 0.0f;
+	float FeedstockRegenHours = 0.0f;
 
 	UPROPERTY()
 	TArray<EMarsItemType> OutputTray;

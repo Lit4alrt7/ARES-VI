@@ -195,6 +195,20 @@ public:
 	/** 0..1: how badly untreated conditions (disease stage, sleep deprivation, perchlorate load) are driving the psyche. */
 	float GetUntreatedSeverity() const;
 
+	/** 0..1: untreated severity OR symptomatic-and-untreated for hours (skipped meds / O2 / sleep). Drives the creature. */
+	float GetNeglect01() const;
+
+	/** Any medication / O2 therapy taken: resets the neglect clock. */
+	void NotifyTreatment() { HoursSinceTreatment = 0.0f; }
+
+	/** 1 right after a phantom strike, fading: tunnel vision + heart spike on the HUD / post-process. */
+	float GetShockFlash() const { return ShockFlash; }
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Biometrics|State")
+	float HoursSinceTreatment = 0.0f;
+
+	float ShockFlash = 0.0f;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Biometrics|State")
 	float PsychosomaticTrauma = 0.0f;
 

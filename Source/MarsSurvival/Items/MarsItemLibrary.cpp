@@ -37,6 +37,9 @@ FMarsItemInfo UMarsItemLibrary::GetItemInfo(EMarsItemType ItemType)
 	case EMarsItemType::NeuroAntitoxin:         return MakeInfo(TEXT("Neuro-Antitoxin"), EMarsItemCategory::Medical, 0.05f, TEXT("Targeted chelator / binding agent against the bio-agent's neuroactive metabolite."));
 	case EMarsItemType::Amifostine:             return MakeInfo(TEXT("Amifostine"), EMarsItemCategory::Medical, 0.05f, TEXT("Thiol radioprotectant (WR-2721). Scavenges radiolytic free radicals for several hours."));
 	case EMarsItemType::BioAgentCulture:        return MakeInfo(TEXT("Bio-Agent Culture"), EMarsItemCategory::Sample, 0.1f, TEXT("Sealed culture of the extremophile from the deep core sample. BSL-3 handling."));
+	case EMarsItemType::IceCoreSample:          return MakeInfo(TEXT("Ice Core"), EMarsItemCategory::Sample, 2.4f, TEXT("Clear subsurface ice drilled by RV-1. Analyse it in the Xenolab spectrometer."));
+	case EMarsItemType::DeepCoreSample:         return MakeInfo(TEXT("Deep Core Sample"), EMarsItemCategory::Sample, 0.3f, TEXT("Culture vial drawn from a warm brine-lens core (140 m) by the Xenolab analyzer. Biologically active - the bioprinter needs it for the anti-parasitic serum."));
+	case EMarsItemType::AntiParasiticSerum:     return MakeInfo(TEXT("Anti-Parasitic Serum"), EMarsItemCategory::Medical, 0.05f, TEXT("Bioprinted from a deep core: knocks the extremophile load down and quiets the hallucinations."));
 	default:                                    return MakeInfo(TEXT("Unknown"), EMarsItemCategory::Component, 0.0f, TEXT(""));
 	}
 }

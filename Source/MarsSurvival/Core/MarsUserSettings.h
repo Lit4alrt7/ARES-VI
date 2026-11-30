@@ -36,8 +36,17 @@ struct MARSSURVIVAL_API FMarsUserSettings
 	float MusicVolume = 0.8f;
 	bool bSubtitles = true;
 
+	// A.R.I.A.
+	int32 AriaVoiceStyle = 1;        // 0 male (clear), 1 female (warm, default), 2 classic synth, 3 off (text only)
+	int32 AriaVoiceRate = 0;         // -2 .. 2
+	int32 AriaChatter = 1;           // 0 minimal (story, alarms, replies), 1 normal (+ off-nominal status), 2 verbose (+ routine status)
+	int32 AriaHumour = 65;           // 0 .. 100 (personality setting, also changeable by talking to A.R.I.A.)
+	int32 AriaHonesty = 90;          // 0 .. 100
+
 	// Gameplay
 	bool bInspectNewItems = true;
+	/** Situations A.R.I.A. has already explained once (comma-separated tags, see MarsHints). */
+	FString SeenHints;
 
 	static FMarsUserSettings& Get();
 	void Load();

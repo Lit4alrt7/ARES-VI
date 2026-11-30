@@ -9,7 +9,7 @@ AMarsSaveTerminal::AMarsSaveTerminal()
 {
 	StationName = TEXT("MISSION LOG");
 	PropKind = EMarsPropKind::Terminal;
-	ScreenGlow->SetLightColor(FLinearColor(1.0f, 0.7f, 0.25f));
+	ScreenGlow->SetLightColor(ScreenSpill(FLinearColor(1.0f, 0.7f, 0.25f)));
 }
 
 void AMarsSaveTerminal::Tick(float DeltaTime)

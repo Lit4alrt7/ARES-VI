@@ -8,6 +8,13 @@
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAriaResponseReceived, const FString&, ResponseText);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnAriaRequestFailed, int32, HttpStatusCode, const FString&, ErrorMessage);
 
+/** One message of a conversation, exactly as it was sent (keep history append-only). */
+struct FClaudeTurn
+{
+	bool bUser = true;
+	FString Text;
+};
+
 /**
  * HTTP client for A.R.I.A. (Automated Research & Infrastructure Assistant) on the Claude Messages API.
  *
@@ -33,6 +40,12 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ARIA")
 	void SendTelemetryToClaude(const FString& TelemetryData, const FString& CrewStatement = TEXT(""));
+
+	/**
+	 * Multi-turn conversation. The system prompt must not change during a conversation (it is cached);
+	 * Turns alternate user / assistant and end with a user turn. Same delegates as above.
+	 */
+	void SendConversation(const FString& ConversationSystemPrompt, const TArray<FClaudeTurn>& Turns);
 
 	UFUNCTION(BlueprintCallable, Category = "ARIA")
 	void SetApiKey(const FString& InApiKey) { ApiKey = InApiKey; }
@@ -88,6 +101,8 @@ protected:
 
 private:
 	FString BuildRequestBody(const FString& TelemetryData, const FString& CrewStatement) const;
+	FString BuildConversationBody(const FString& ConversationSystemPrompt, const TArray<FClaudeTurn>& Turns) const;
+	void SendBody(const FString& Body);
 	void Fail(int32 StatusCode, const FString& Message);
 	static FString ExtractApiErrorMessage(const FString& ResponseBody);
 

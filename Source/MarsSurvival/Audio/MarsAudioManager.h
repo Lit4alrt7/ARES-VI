@@ -36,7 +36,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Mars Audio") void PlayLeakBurst(FVector Location);
 	UFUNCTION(BlueprintCallable, Category = "Mars Audio") void PlayPhantom(EPhantomType Type, FVector Location, float Intensity);
 	UFUNCTION(BlueprintCallable, Category = "Mars Audio") void PlayCherenkovZap(float Strength);
-	UFUNCTION(BlueprintCallable, Category = "Mars Audio") void PlayFootstep(float Gain = 1.0f);
+	/** Surface: 0 = station deck plate, 1 = regolith. Steps alternate left/right and never repeat exactly. */
+	UFUNCTION(BlueprintCallable, Category = "Mars Audio") void PlayFootstep(float Gain = 1.0f, int32 Surface = 0);
 
 	/** Clicks are louder while the dosimeter is in hand. */
 	UFUNCTION(BlueprintCallable, Category = "Mars Audio")
@@ -78,6 +79,20 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Mars Audio") void PlayPhantomShriek(FVector Location);
 	UFUNCTION(BlueprintCallable, Category = "Mars Audio") void PlayShuttleRumble(float DurationSeconds);
+	void PlayWetClicks(FVector Location);
+	void PlayHelmetRasp();
+	void PlayDreadDrone();
+	void PlayDoorSlide(FVector Location);
+	void PlayDoorSlam(FVector Location);
+	void PlayBreachWhistle(FVector Location, float Strength);
+	void PlayBreachAlarm();
+	void PlayHydraulicSqueak(float Gain = 1.0f);
+	void PlayDrillGrind();
+
+	/** Tracked rover layer (called every frame by the rover while you drive). bInCab muffles it and the wind. */
+	void SetVehicleAudio(float Gain, float Rpm01, float ClanksPerSecond, bool bInCab);
+	/** Rover core drill, refreshed every frame while the arm is out: Spin01 motor command, Load01 how hard the bit bites. Stops on its own when no longer refreshed. */
+	void SetDrillAudio(float Spin01, float Load01, bool bInCab);
 
 	UMarsProceduralSynth* GetSynth() const { return Synth; }
 
@@ -100,9 +115,13 @@ private:
 	bool LoadWav(const FString& Path, TArray<float>& OutStereo, int32& OutRate) const;
 
 	bool bDosimeterHeld = false;
+	bool bLeftFoot = false;
 	bool bCustomTrackLoaded = false;
 	bool bMusicLoaded = false;
 	float TinnitusSpike = 0.0f;
 	float CriticalFactor = 0.0f;
+	float VehicleTimeout = 0.0f;
+	float DrillTimeout = 0.0f;
+	bool bVehicleCab = false;
 	float BusSfx = 1.0f, BusAmbient = 0.8f, BusVoice = 1.0f, BusMusic = 0.8f;
 };

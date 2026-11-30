@@ -71,7 +71,7 @@ enum class EMarsPropKind : uint8
 	Terrarium,
 	// Vehicles
 	Shuttle,
-	ReconShuttle,
+	RetiredReconShuttle, // (unused: the flyable shuttle was replaced by the RV-1 tracked rover; kept for enum stability)
 	// Storage / living
 	WallLocker,
 	MedCabinet,
@@ -86,7 +86,7 @@ enum class EMarsPropKind : uint8
 	WallPanels,
 	Grime,
 	// Surface points of interest
-	LandingPad,
+	VehicleBay,          // RV-1 charging bay beside the airlock
 	RelaySatellite,
 	IceDrillRig,
 	AbandonedOutpost,
@@ -109,7 +109,31 @@ enum class EMarsPropKind : uint8
 	HydroponicRack,  // three-tier hydroponic trays with UV grow bars
 	NavSignPanel,    // destination board backing, Extent.X wide x Extent.Z tall
 	NavChevronUp,    // "through this door" chevron (Tint)
-	SuitMannequin    // full MCP EVA suit on a stand
+	SuitMannequin,   // full MCP EVA suit on a stand
+	// Exterior architecture
+	GeodesicDome,    // rooftop greenhouse dome, radius Extent.X
+	Buttress,        // angled armour buttress against an outer wall, height Extent.Z, faces +X
+	SolarArrayWing,
+	ExtScrubber,
+	FloodlightMast,
+	DockingCollar,   // pressurised collar around an exterior hatch (Extent.X wide, Extent.Z tall), faces +X
+	// Security
+	CctvBank,        // desk + 2x2 monitors (Screen0..3 tags), faces +X
+	SecurityCamera,  // ceiling camera housing, looks along +X
+	// Crew downtime
+	RecConsole,      // stand-up recreation cabinet (screen tagged ArcadeScreen), faces +X
+	ExerciseRig,     // treadmill with harness + resistive exercise bar, runs along X
+	// Ventilation
+	VentShaftFrame,  // one bay of a maintenance shaft (Extent.X long, Extent.Y wide, Extent.Z tall): ribs, grating, conduit; Tint.R > 0.5 adds a caged lamp
+	// Upper deck (Floor 2)
+	Staircase,       // industrial stair rising along +X: Extent.X run, Extent.Y width, Extent.Z rise (walkable ramp collision under open treads)
+	WellRailing,     // guard rail round a floor opening Extent.X x Extent.Y (origin at its centre); Tint.R > 0.5 leaves +X open, Tint.G > 0.5 skips the -Y side
+	ObservationScope,// scanner console with a periscope head and twin screens, faces +X
+	AriaCoreColumn,  // A.R.I.A. core: glass-sleeved processor column, telemetry nodes, cooling fins, conduits to the ceiling
+	LoungeSet,       // L couch, coffee table, rug, floor lamp and a shelf, faces +X
+	RoofRailing,     // roof-edge guard rail with a grating walkway: Extent.X long, Extent.Y walkway width
+	AntennaMast,     // ballasted tripod mast with weather head, relay box, small dish and an aviation light
+	ViewportFrame    // armoured window frame with mullions and shutter rails: Extent.X wide, Extent.Z tall, origin at the bottom centre, faces +X
 };
 
 /**
@@ -165,10 +189,54 @@ public:
 	/** Material response of one part (PS1 master exposes Roughness / Metallic). */
 	static void SetSurface(UStaticMeshComponent* Part, float Roughness, float Metallic = 0.0f);
 
+	/**
+	 * A darker / lighter shade of a part colour with its alpha untouched. Use this instead of Color * K:
+	 * FLinearColor * float scales alpha too, and AddPart reads alpha < 1 as glass.
+	 */
+	static FLinearColor ScaleRGB(const FLinearColor& Color, float K) { return FLinearColor(Color.R * K, Color.G * K, Color.B * K, Color.A); }
+
+	/**
+	 * Hard-surface detailing for the direct children of Parent: recessed bolts at the corners and along the
+	 * long edges of every large face, dark gasket / chamfer lines along box edges. Instanced (one bolt mesh
+	 * and one gasket mesh per actor) so it costs two draw calls, not hundreds of components.
+	 */
+	static void AddHardSurfaceDetail(USceneComponent* Parent);
+
+	/** Picks a material finish from a part's colour: rubber (dark), machined metal (grey), worn paint (colour). */
+	static void ApplyAutoSurface(class UMaterialInstanceDynamic* MID, const FLinearColor& Color, float Emissive);
+
+	/** The engine basic shape behind a prop shape (100 cm, centred; cylinder axis Z). */
+	static class UStaticMesh* GetShapeMesh(EMarsPropShape Shape);
+
+	/** The PS1 surface master material every prop part instances. */
+	static class UMaterialInterface* GetSurfaceMaterial();
+
 	UFUNCTION(BlueprintPure, Category = "Prop")
 	static EMarsPropKind GetPropForItem(EMarsItemType ItemType);
 
+	/**
+	 * Living parts of a prop (crops in hydroponic racks), grown at BeginPlay into a transient mesh so the
+	 * thousands of leaves never go into the saved map. Call from the owning actor's BeginPlay.
+	 */
+	static void GrowFlora(USceneComponent* Parent, EMarsPropKind Kind, float Scale = 1.0f);
+
+	/**
+	 * Grounds a floor-standing object: a soft dark footprint (two translucent layers) just above the floor
+	 * under its bounds, so machines read as standing ON the deck rather than hovering over it. Skips anything
+	 * not resting on its origin plane (wall and ceiling mounts) and anything huge or flat.
+	 */
+	static void AddContactShadow(USceneComponent* Parent, float MinHeight = 30.0f);
+
+	/** Interior furniture that stands on the deck (gets a contact shadow). */
+	static bool IsFloorFurniture(EMarsPropKind Kind);
+
+protected:
+	virtual void BeginPlay() override;
+
 private:
+	/** The per-kind geometry (BuildProp adds the detail pass on top). */
+	static TArray<UStaticMeshComponent*> BuildPropParts(USceneComponent* Parent, EMarsPropKind Kind, float Scale, bool bCollision, float SelfIllumination);
+
 	/** Animated parts discovered after construction: "Spin" pivots, "Blink" LEDs, "Pulse" bioluminescence, "Breathe" pods. */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<USceneComponent>> SpinParts;

@@ -6,6 +6,7 @@
 #include "MarsGameMode.generated.h"
 
 class UIntroBriefingWidget;
+enum class EMarsMinigame : uint8;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnMissionEnded, bool, bVictory, const FString&, Reason);
 
@@ -52,6 +53,34 @@ public:
 	void TogglePauseMenu();
 	void ToggleInventory();
 
+	/** Crew Quarters rec console (arcade + mail). The station clock keeps running while it is open. */
+	/** After the Sol 12 victory: drop the end card and keep playing (free-roam sandbox). */
+	void StartFreeRoam();
+
+	void OpenRecConsole();
+	void CloseRecConsole();
+	bool IsRecConsoleOpen() const { return RecConsole != nullptr; }
+
+	/** T: the crew <-> A.R.I.A. conversation terminal (the station keeps running). */
+	void OpenAriaTerminal();
+	void CloseAriaTerminal();
+	bool IsAriaTerminalOpen() const { return AriaTerminal != nullptr; }
+	class UMarsAriaTerminalWidget* GetAriaTerminal() const { return AriaTerminal; }
+
+	/** Dev: end the campaign in victory and go straight to the epilogue. */
+	void DevShowEpilogue();
+
+	/** Command CCTV console: the full-screen security monitor. */
+	void OpenCctv(class AMarsCctvBank* Bank);
+	void CloseCctv();
+	class UMarsCctvWidget* GetCctv() const { return CctvScreen; }
+
+	/** A hands-on task panel; OnDone(true) when completed, (false) when cancelled. */
+	void OpenMinigame(EMarsMinigame Game, const FString& Title, TFunction<void(bool)> OnDone);
+	bool IsMinigameOpen() const { return Minigame != nullptr; }
+	class UMarsMinigameWidget* GetMinigame() const { return Minigame; }
+	class UMarsEpilogueWidget* GetEpilogue() const { return Epilogue; }
+
 	/** Autosave now (sleeping, story beats). */
 	void RequestCheckpoint(const FString& Label) { SaveCheckpoint(Label); }
 	bool IsPauseMenuOpen() const { return PauseMenu != nullptr; }
@@ -76,6 +105,8 @@ protected:
 	void ApplySaveSlot(const FString& Slot);
 	void SaveCheckpoint(const FString& Label);
 	void ReloadLevel(const FString& Options);
+	void ShowEpilogue();
+	void FinishEpilogue();
 
 private:
 	UPROPERTY(Transient)
@@ -92,6 +123,29 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<class UMarsInventoryWidget> InventoryScreen;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UMarsArcadeWidget> RecConsole;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UMarsAriaTerminalWidget> AriaTerminal;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UMarsEpilogueWidget> Epilogue;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UMarsCctvWidget> CctvScreen;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UMarsMinigameWidget> Minigame;
+
+	TFunction<void(bool)> MinigameDone;
+	void FinishMinigame(bool bSuccess);
+	/** Any full-screen panel open (blocks the others). */
+	bool IsPanelOpen() const;
+	void RestoreGameInput();
+
+	bool bEpilogueShown = false;
 
 	void CloseInventory();
 

@@ -112,7 +112,65 @@ FString UClaudeAPIClient::BuildRequestBody(const FString& TelemetryData, const F
 	return Body;
 }
 
+FString UClaudeAPIClient::BuildConversationBody(const FString& ConversationSystemPrompt, const TArray<FClaudeTurn>& Turns) const
+{
+	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+	Root->SetStringField(TEXT("model"), Model);
+	Root->SetNumberField(TEXT("max_tokens"), MaxTokens);
+
+	// Static persona + background as one cached system block; everything live travels in the user turns.
+	TSharedRef<FJsonObject> SystemBlock = MakeShared<FJsonObject>();
+	SystemBlock->SetStringField(TEXT("type"), TEXT("text"));
+	SystemBlock->SetStringField(TEXT("text"), ConversationSystemPrompt);
+	TSharedRef<FJsonObject> Cache = MakeShared<FJsonObject>();
+	Cache->SetStringField(TEXT("type"), TEXT("ephemeral"));
+	SystemBlock->SetObjectField(TEXT("cache_control"), Cache);
+	TArray<TSharedPtr<FJsonValue>> System;
+	System.Add(MakeShared<FJsonValueObject>(SystemBlock));
+	Root->SetArrayField(TEXT("system"), System);
+
+	TSharedRef<FJsonObject> OutputConfig = MakeShared<FJsonObject>();
+	OutputConfig->SetStringField(TEXT("effort"), Effort);
+	Root->SetObjectField(TEXT("output_config"), OutputConfig);
+	if (bUseServerSideFallbacks)
+	{
+		Root->SetStringField(TEXT("fallbacks"), TEXT("default"));
+	}
+
+	// Previous assistant turns go back as plain text only (no thinking blocks), byte-identical to what was sent before.
+	TArray<TSharedPtr<FJsonValue>> Messages;
+	for (const FClaudeTurn& Turn : Turns)
+	{
+		TSharedRef<FJsonObject> Message = MakeShared<FJsonObject>();
+		Message->SetStringField(TEXT("role"), Turn.bUser ? TEXT("user") : TEXT("assistant"));
+		Message->SetStringField(TEXT("content"), Turn.Text);
+		Messages.Add(MakeShared<FJsonValueObject>(Message));
+	}
+	Root->SetArrayField(TEXT("messages"), Messages);
+
+	FString Body;
+	const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
+		TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Body);
+	FJsonSerializer::Serialize(Root, Writer);
+	return Body;
+}
+
+void UClaudeAPIClient::SendConversation(const FString& ConversationSystemPrompt, const TArray<FClaudeTurn>& Turns)
+{
+	if (Turns.Num() == 0 || !Turns.Last().bUser)
+	{
+		Fail(0, TEXT("Conversation must end with a user turn."));
+		return;
+	}
+	SendBody(BuildConversationBody(ConversationSystemPrompt, Turns));
+}
+
 void UClaudeAPIClient::SendTelemetryToClaude(const FString& TelemetryData, const FString& CrewStatement)
+{
+	SendBody(BuildRequestBody(TelemetryData, CrewStatement));
+}
+
+void UClaudeAPIClient::SendBody(const FString& Body)
 {
 	if (ApiKey.IsEmpty())
 	{
@@ -139,7 +197,7 @@ void UClaudeAPIClient::SendTelemetryToClaude(const FString& TelemetryData, const
 		Request->SetHeader(TEXT("anthropic-beta"), TEXT("server-side-fallback-2026-07-01"));
 	}
 	Request->SetTimeout(RequestTimeoutSeconds);
-	Request->SetContentAsString(BuildRequestBody(TelemetryData, CrewStatement));
+	Request->SetContentAsString(Body);
 	Request->OnProcessRequestComplete().BindUObject(this, &UClaudeAPIClient::OnResponseReceived);
 
 	ActiveRequest = Request;
@@ -179,6 +237,16 @@ void UClaudeAPIClient::OnResponseReceived(FHttpRequestPtr Request, FHttpResponse
 
 	FString StopReason;
 	Root->TryGetStringField(TEXT("stop_reason"), StopReason);
+	const TSharedPtr<FJsonObject>* Usage = nullptr;
+	if (Root->TryGetObjectField(TEXT("usage"), Usage) && Usage && Usage->IsValid())
+	{
+		int32 In = 0, Out = 0, CacheRead = 0, CacheWrite = 0;
+		(*Usage)->TryGetNumberField(TEXT("input_tokens"), In);
+		(*Usage)->TryGetNumberField(TEXT("output_tokens"), Out);
+		(*Usage)->TryGetNumberField(TEXT("cache_read_input_tokens"), CacheRead);
+		(*Usage)->TryGetNumberField(TEXT("cache_creation_input_tokens"), CacheWrite);
+		UE_LOG(LogMarsSurvival, Log, TEXT("A.R.I.A. uplink usage: in %d, out %d, cache read %d, cache write %d"), In, Out, CacheRead, CacheWrite);
+	}
 	if (StopReason == TEXT("refusal"))
 	{
 		Fail(StatusCode, TEXT("Request declined by model safety system."));
