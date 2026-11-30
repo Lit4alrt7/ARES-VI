@@ -86,14 +86,15 @@ $Api = "https://api.github.com/repos/$Owner/$Repo"
 if (-not $Title) { $Title = "$($info.game) $($info.version)" }
 $sizeMb = [math]::Round($info.zip_bytes / 1MB, 0)
 if ($NotesFile) {
-    $Body = Get-Content $NotesFile -Raw
+    # A plain string: Get-Content would attach PS* note properties that ConvertTo-Json serializes too.
+    $Body = [System.IO.File]::ReadAllText((Resolve-Path $NotesFile).Path, [System.Text.Encoding]::UTF8)
 } else {
     $Body = @"
 ## Download
 
 **[$($info.zip)](https://github.com/$Owner/$Repo/releases/download/$Tag/$($info.zip))** ($sizeMb MB, Windows 10/11 64-bit)
 
-1. Download the zip and extract it (right-click → Extract All…).
+1. Download the zip and extract it (right-click, then Extract All).
 2. Open the extracted folder and run **$($info.game).exe**.
 
 Full guide: [INSTALL.md](https://github.com/$Owner/$Repo/blob/main/INSTALL.md)
@@ -123,13 +124,16 @@ $payload = @{
     draft            = [bool]$Draft
     prerelease       = -not $FullRelease
 } | ConvertTo-Json
+# Windows PowerShell sends string bodies as ISO-8859-1; send UTF-8 bytes so notes keep their symbols.
+$payloadBytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
+$json = "application/json; charset=utf-8"
 
 if ($release) {
     Write-Host "Updating existing release $Tag ..."
-    $release = Invoke-RestMethod -Headers $Headers -Uri "$Api/releases/$($release.id)" -Method Patch -Body $payload -ContentType "application/json"
+    $release = Invoke-RestMethod -Headers $Headers -Uri "$Api/releases/$($release.id)" -Method Patch -Body $payloadBytes -ContentType $json
 } else {
     Write-Host "Creating release $Tag on $Target ..."
-    $release = Invoke-RestMethod -Headers $Headers -Uri "$Api/releases" -Method Post -Body $payload -ContentType "application/json"
+    $release = Invoke-RestMethod -Headers $Headers -Uri "$Api/releases" -Method Post -Body $payloadBytes -ContentType $json
 }
 
 # ---- Upload assets ---------------------------------------------------------------
