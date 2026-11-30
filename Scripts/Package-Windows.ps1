@@ -27,6 +27,9 @@ param(
     # Optional folder for UE temp files and the shader cache (useful when drive C: is low on space).
     [string]$TempDir = "",
 
+    # Version label written into VERSION.txt and release-info.json (default: YYYY.MM.DD-<commit>).
+    [string]$Version = "",
+
     # Skip creating the zip.
     [switch]$NoZip
 )
@@ -38,8 +41,15 @@ $Project     = Join-Path $ProjectRoot "MarsSurvival.uproject"
 $ReleaseDir  = Join-Path $ProjectRoot "Release"
 $StagingDir  = Join-Path $ReleaseDir "_staging"
 $GameDir     = Join-Path $ReleaseDir $GameName
+# The zip name never changes between versions, so ".../releases/latest/download/<name>" stays a valid direct link.
 $ZipPath     = Join-Path $ReleaseDir "$GameName-Win64.zip"
+$SumsPath    = Join-Path $ReleaseDir "SHA256SUMS.txt"
+$InfoPath    = Join-Path $ReleaseDir "release-info.json"
 $Map         = "/Game/MarsSurvival/Maps/AresStation"
+
+$Commit = ""
+try { $Commit = (git -C $ProjectRoot rev-parse --short HEAD 2>$null) } catch { }
+if (-not $Version) { $Version = (Get-Date -Format "yyyy.MM.dd") + $(if ($Commit) { "-$Commit" } else { "" }) }
 
 function Fail($Message) { Write-Host "ERROR: $Message" -ForegroundColor Red; exit 1 }
 
@@ -70,7 +80,7 @@ Write-Host "Output:        $GameDir"
 Write-Host ""
 
 # ---- Clean previous output (only inside Release\) ----------------------------
-foreach ($path in @($StagingDir, $GameDir, $ZipPath)) {
+foreach ($path in @($StagingDir, $GameDir, $ZipPath, $SumsPath, $InfoPath)) {
     if (Test-Path $path) { Remove-Item -Recurse -Force $path }
 }
 New-Item -ItemType Directory -Force $ReleaseDir | Out-Null
@@ -112,17 +122,52 @@ if (Test-Path $bootstrap) {
     Write-Warning "MarsSurvival.exe not found in the archive; the launcher was not renamed."
 }
 
-# ---- Zip ---------------------------------------------------------------------
+# ---- Player-facing extras: version stamp and the install guide -----------------
+$builtUtc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'")
+@(
+    "$GameName",
+    "Version:       $Version",
+    "Commit:        $Commit",
+    "Built:         $builtUtc",
+    "Configuration: $Configuration (Win64)",
+    "",
+    "Start the game with $GameName.exe. Setup and troubleshooting: INSTALL.md"
+) | Set-Content -Path (Join-Path $GameDir "VERSION.txt") -Encoding UTF8
+$installGuide = Join-Path $ProjectRoot "INSTALL.md"
+if (Test-Path $installGuide) { Copy-Item $installGuide (Join-Path $GameDir "INSTALL.md") }
+
+# ---- Zip, checksum, release info ---------------------------------------------
 if (-not $NoZip) {
     Write-Host "Creating $ZipPath ..."
     Compress-Archive -Path $GameDir -DestinationPath $ZipPath -CompressionLevel Optimal
+
+    $hash = (Get-FileHash -Algorithm SHA256 $ZipPath).Hash.ToLowerInvariant()
+    $zipName = Split-Path -Leaf $ZipPath
+    # sha256sum-compatible: "<hash>  <file>"
+    "$hash  $zipName" | Set-Content -Path $SumsPath -Encoding ASCII
+
+    $gameBytes = (Get-ChildItem $GameDir -Recurse -File | Measure-Object Length -Sum).Sum
+    [ordered]@{
+        game          = $GameName
+        version       = $Version
+        commit        = $Commit
+        built_utc     = $builtUtc
+        configuration = $Configuration
+        zip           = $zipName
+        zip_bytes     = (Get-Item $ZipPath).Length
+        unpacked_bytes = $gameBytes
+        sha256        = $hash
+    } | ConvertTo-Json | Set-Content -Path $InfoPath -Encoding UTF8
 }
 
 Write-Host ""
 Write-Host "Done." -ForegroundColor Green
+Write-Host "  Version:     $Version"
 Write-Host "  Game folder: $GameDir"
 if (-not $NoZip) {
     $sizeMb = [math]::Round((Get-Item $ZipPath).Length / 1MB, 1)
     Write-Host "  Zip:         $ZipPath ($sizeMb MB)"
+    Write-Host "  SHA-256:     $hash"
+    Write-Host "  Checksums:   $SumsPath"
 }
-Write-Host "Play-test $GameName.exe before uploading it to a GitHub Release."
+Write-Host "Play-test $GameName.exe, then publish with Scripts\Publish-Release.ps1."

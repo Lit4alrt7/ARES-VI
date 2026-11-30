@@ -1,0 +1,42 @@
+name: Playtest feedback
+description: Impressions, pacing, difficulty, what scared you, what confused you.
+title: "[Playtest] "
+labels: ["playtest"]
+body:
+  - type: input
+    id: reached
+    attributes:
+      label: How far did you get?
+      placeholder: "Sol 5, about 4 hours"
+    validations:
+      required: true
+  - type: textarea
+    id: best
+    attributes:
+      label: What worked
+      description: Moments that landed - tension, the creature, A.R.I.A., the rover, the base.
+  - type: textarea
+    id: worst
+    attributes:
+      label: What didn't
+      description: Where you got lost, bored, stuck or annoyed.
+  - type: dropdown
+    id: difficulty
+    attributes:
+      label: Survival difficulty
+      options:
+        - Too easy
+        - About right
+        - Too hard
+  - type: dropdown
+    id: performance
+    attributes:
+      label: Performance
+      options:
+        - Smooth
+        - Occasional stutter
+        - Unplayable in places
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else

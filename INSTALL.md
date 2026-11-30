@@ -8,17 +8,35 @@ You don't need Unreal Engine or any developer tools to play the demo.
 |---|---|
 | OS | Windows 10 or 11, 64-bit |
 | Graphics | DirectX 11 or 12 capable GPU |
-| Disk space | About 500 MB free (download ~180 MB, ~280 MB unpacked) |
+| Disk space | About 1 GB free (exact sizes are on each release page) |
+| Memory | 8 GB RAM |
 | Input | Keyboard and mouse |
 
 ## Install
 
-1. Go to the **[Releases](https://github.com/Lit4alrt7/ARES-VI/releases)** page.
-2. Under the latest release, open **Assets** and download **`ARES-IV-Win64.zip`**.
-   (Don't download "Source code". That's the project for developers, not the game.)
-3. Right-click the zip and choose **Extract All…**. Pick a normal folder, such as `Documents\Games`.
+1. Download the game:
+   - **Direct link:** [ARES-IV-Win64.zip](https://github.com/Lit4alrt7/ARES-VI/releases/latest/download/ARES-IV-Win64.zip) (always the newest version)
+   - or open the **[Releases](https://github.com/Lit4alrt7/ARES-VI/releases/latest)** page and download **`ARES-IV-Win64.zip`** under **Assets**.
+     Don't download "Source code". That's the project for developers, not the game.
+2. Right-click the zip and choose **Extract All…**. Pick a normal folder, such as `Documents\Games`.
    Don't run the game from inside the zip. It won't find its files.
-4. Open the extracted `ARES-IV` folder and double-click **`ARES-IV.exe`**.
+3. Open the extracted `ARES-IV` folder and double-click **`ARES-IV.exe`**.
+
+`VERSION.txt` in the game folder shows which build you have.
+
+### Check the download (optional)
+
+Each release lists a SHA-256 checksum (also in `SHA256SUMS.txt` on the release page). In PowerShell, in your Downloads folder:
+
+```powershell
+Get-FileHash .\ARES-IV-Win64.zip -Algorithm SHA256
+```
+
+If the hash doesn't match, the download is damaged or isn't the official file. Download it again from the Releases page.
+
+### Updating
+
+Download the new zip and extract it over the old folder (or into a new one). Saves and settings live outside the game folder, so they carry over.
 
 ### If Windows warns you
 
@@ -48,7 +66,7 @@ You don't need Unreal Engine or any developer tools to play the demo.
 | G / N / U | Wrist computer / waypoints / minimal HUD |
 | Esc | Pause menu |
 
-The full list, including shuttle controls, is in the [README](README.md#controls).
+The full list, including the rover controls, is in the [README](README.md#controls).
 
 ## Saves and settings
 
@@ -61,4 +79,4 @@ Delete the `ARES-IV` folder. To also remove saves and settings, delete `%LOCALAP
 
 ## Reporting a problem
 
-Open an issue on the [Issues](https://github.com/Lit4alrt7/ARES-VI/issues) page. Describe what you were doing, what happened, your Windows version and your graphics card. If the game crashed, attach any crash folder from `%LOCALAPPDATA%\MarsSurvival\Saved\Crashes\`.
+Open an issue on the [Issues](https://github.com/Lit4alrt7/ARES-VI/issues/new/choose) page and pick **Bug report** or **Playtest feedback**. Include your game version from `VERSION.txt`, what you were doing, your Windows version and your graphics card. If the game crashed, zip the newest folder from `%LOCALAPPDATA%\MarsSurvival\Saved\Crashes\` and attach it.

@@ -60,9 +60,6 @@ Desktop.ini
 __pycache__/
 *.pyc
 
-# Local editor / tool settings
-.claude/
-
 # Packaging output (Scripts/Package-Windows.ps1)
 Release/
 

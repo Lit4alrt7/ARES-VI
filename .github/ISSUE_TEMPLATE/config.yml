@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Install and troubleshooting guide
+    url: https://github.com/Lit4alrt7/ARES-VI/blob/main/INSTALL.md
+    about: SmartScreen warnings, missing DLLs, saves and settings - check here first.

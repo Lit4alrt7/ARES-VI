@@ -20,31 +20,31 @@ This page describes the game's systems as they are implemented in `Source/MarsSu
 
 ## Story
 
-`UMarsNarrativeDirector` runs a linear list of objectives across three chapters:
+`UMarsNarrativeDirector` runs 73 objectives across 12 Sols in four acts. Every Sol ends with a sleep step, and the bunk refuses you until the day's work is done (unless fatigue is above 90 %). The rest terminal skips at most four hours at a time, with a 90 s cooldown.
 
-**Chapter I: Stabilisation (Sol 1–2)**
-1. Complete SV-4 suit training.
-2. Open the supply lockers in SEC-06 Storage & Comm.
-3. Run a diagnostic at the Comm-Relay terminal.
-4. Rest in the SEC-07 Crew Quarters bunk.
-5. Decode the black-box signal at the Comm-Relay terminal.
-6. Pre-flight and board the Recon Shuttle.
+**Act I: Isolation (Sol 1–3)**
+- Sol 1: suit training, supply lockers, RTG check, Comm-Relay diagnostic, free time until 18:00 (exercise rig, hydroponics, rec console, mail), sleep.
+- Sol 2: body scan, board the RV-1 rover (this unlocks EVA), drive through calibration gates CAL-1 and CAL-2, deploy seismic sensors at SEIS-A and SEIS-B (hold R), dock at the vehicle bay, sleep.
+- Sol 3: download the overnight seismic data, SEIS-C, the crashed relay satellite R-3 at Beacon ALPHA, its black box, Ops Officer Hale's audio log, dock, sleep.
 
-**Chapter II: The Survey (Sol 3–4)**
-1. Survey Beacon ALPHA: crashed relay satellite R-3. Recover its black box.
-2. Survey Beacon BETA: the deep ice-core drill rig.
-3. Investigate the abandoned ARES-III outpost.
-4. Return to Ares-IV and rest. Storm season is coming.
+**Act II: Contamination (Sol 4–7)**
+- Sol 4: scan, potassium iodide, CO2 scrubbing, drill an ice core at ICE-1, lift it out of the rover's rear cargo hatch, seal it into a containment crate at the packaging unit (SEC-01), carry the crate to the Xeno Lab analyzer, sleep.
+- Sol 5: an order from "Earth Command" to stay inside, which A.R.I.A. says is forged, the Med-Bay medical database, drive to the BETA drill rig through a dust squall, its storage rack, drill a deep core, the BETA audio log, lift the core out of the cargo hatch and crate it, sleep.
+- Sol 6: carry the deep-core crate to the Xeno Lab for the assay (this characterises the agent and yields a culture vial), mix and print the anti-parasitic serum at the bioprinter (the synthesis task; uses the vial), inject it, then motion on CAM-06: check the Xenolab yourself (a forced encounter), sleep.
+- Sol 7: O2 refill, the abandoned ARES-III outpost, its stores and Commander Vasquez's audio log, the deep crater (1–1.6 km out), drill it, Dr. Osei's audio log, dock, sleep.
 
-Each site has a storage locker with supplies and a data log. Recovered logs can be reread from the pause menu.
+**Act III: Collapse (Sol 8–11)**
+- Sol 8: solar storm. Raise the EM shield, shelter in the Med-Bay, seal the hull breach the storm left, scan, inject methylene blue, sleep.
+- Sol 9: the CCTV bank, walk the ring to junction J-2 (a forced encounter), start decrypting the Directorate traffic from R-3's black box, then the **RTG choice** at the grid terminal: UPLINK (decrypt tonight, heaters and scrubbers slow down) or LIFE SUPPORT (decryption takes longer), sleep.
+- Sol 10: read the decrypted file, salvage the crashed LANDER for transceiver parts, take them out of the cargo hatch, eat or drink, sleep.
+- Sol 11: install the quantum transistors (Storage cargo rack A, the R-3 black box, the BETA core storage), rewire the transceiver (the wiring task), sleep. The creature always comes on this night.
 
-**Chapter III: The Uplink (Sol 5+)**
-1. Install the quantum transistors at the Comm-Relay terminal. There are three: Storage, relay R-3 and the drill rig.
-2. Repair the transceiver with spare parts.
-3. Align the dish: hold E at the alignment terminal until it reaches 100 %.
-4. Transmit to Earth. This ends the game in **victory**.
+**Act IV: Climax (Sol 12)**
+- Align the dish (hold E to 100 %) and transmit to Earth. This ends the campaign in **victory**.
 
-Narrative escalation raises symptom intensity and storm frequency as the chapters progress.
+**Free roam.** On the victory screen, CONTINUE - FREE ROAM drops you back into the station. A.R.I.A. rotates standing orders every 10 minutes, and storms, drill sites and the creature stay active.
+
+Narrative escalation raises symptom intensity, encounter pressure and storm frequency as the acts progress. Recovered logs can be reread from the pause menu.
 
 ## Body: `UPlayerBiometricsComponent`
 
@@ -74,7 +74,18 @@ Radiation, acute dose rate, hypoxia, hypercapnia and panic combine into a single
 - **Phantoms:** at low intensity, ambiguous sounds (hull knocking, footsteps, peripheral movement). At high intensity, shadow figures, whispers and radio voices.
 - **Real structural groans** when seals contract in the cold, so sound alone can't tell you what is real.
 
-**Ballistic awakening:** shooting a phantom makes it collapse into ash in under 1.5 s and briefly restores clarity. The bullet carries on and punctures the bulkhead behind it.
+### The creature (`UHallucinationDirectorComponent`, `AHallucinationPhantom`)
+
+Encounter pressure is the larger of your **neglect** (untreated symptoms, plus the hours since your last medication once you are symptomatic) and 70 % of the act's escalation. Above 0.3 it is guaranteed to come, with a cooldown that shrinks from 150 s to 40 s as the pressure rises:
+
+- **In a module:** it crawls out of a ceiling vent and drops to the floor, or it stalks you. A stalker only moves when you look away, and lunges when it gets within about 2.6 m.
+- **On foot outside:** a stalker behind you.
+- **In the rover:** a figure standing in the road that vanishes as you close in.
+- **CCTV:** it appears on camera feeds that A.R.I.A. reports as empty.
+
+A strike is "phantom damage": a heart-rate spike, tunnel vision, a stamina collapse and real health loss, scaled by neglect.
+
+**Ballistic awakening:** shooting it makes it convulse, shriek and collapse into ash and static. The bullet does not stop: indoors it passes through furniture and fittings until it reaches the pressure hull and leaves an `AMarsHullBreach`. A breach whistles, flashes red and bleeds pressure until you seal it with the weld gun (2).
 
 ## Habitat: `AMarsBaseModule`
 
@@ -90,7 +101,7 @@ Each module simulates the following:
 
 **Repairs:** patch punctures (sealant gun), weld the hull, service or re-torque seals (torque wrench).
 
-**Power routing terminal:** cycles the RTG grid between Even Split, Airlock/EVA/Quarters +, Med-Bay +, Bio-Dome + and Comm-Relay +. Sectors without priority lose lighting.
+**Power routing terminal:** cycles the RTG grid between BALANCED, LIFE SUPPORT, MED-BAY SYNTH, BIO-DOME HEATERS and UPLINK. Sectors without priority lose lighting. Holding E raises the EM storm shield (you patch its coil harness by hand: the wiring task) or drops it again.
 
 ## Stations
 
@@ -104,26 +115,103 @@ Each module simulates the following:
 | Module status panel | Module readouts. Toggles seal heaters, amine scrubbers and the grow-light breaker |
 | Water dispenser / food locker | Hydration and nutrition |
 | Chlorella harvester | Harvest Chlorella biomass for food |
-| Xeno-analyzer / microscope / containment box | Bio-agent culture work and assay |
-| Diagnostic scanner bed | Full diagnostic scan, emergency stabilisation (hold E) |
-| Bioprinter | Synthesise medication from feedstock |
+| Packaging unit (SEC-01) | Hold E with a raw core in your arms: the press seals it into a labelled containment crate |
+| Xeno-analyzer / microscope / containment box | Bio-agent culture work and assay. The analyzer only takes crated samples, which you unpack in its glovebox (the unpacking task) |
+| Diagnostic scanner bed | Biometric check-up (the scanner task, then the full diagnostic); emergency stabilisation (hold E). In stage 4 the diagnostic shows at once |
+| Bioprinter | Synthesise medication and sealant cartridges from feedstock. Every medicine is mixed by hand first (the synthesis task); sealant just prints. The recycler reclaims one feedstock unit every 6 game hours (up to 10) |
 | RTG core / power routing | Electrical grid |
-| Comm-Relay terminal | Diagnostics, transistors, transceiver repair, transmission |
+| Comm-Relay terminal | Diagnostics, transistors, transceiver repair (the wiring task), transmission |
 | Dish alignment terminal | Calibrate the orbital dish (hold E) |
 | Storage lockers | Story supplies and data logs |
-| Bunk / rest terminal | Sleep, or wait until 06:00, 12:00, 18:00 or 22:00 |
+| Bunk / rest terminal | Sleep once the day's work is done, or wait up to four hours |
+| CCTV bank | Six live feeds on the wall. Press E for the fullscreen security monitor (see below) |
+| Exercise rig / hydroponics / rec console | Sol routine: the running and watering tasks, stress relief, food, the REGOLITH RUN arcade game and mail from Earth |
 | Mission Log terminal | Manual save |
 
-## Suit, shuttle and surface
+### Hands-on tasks (`UMarsMinigameWidget`)
+
+Some jobs open a short task screen instead of a hold-E bar. ESC abandons a task; nothing is consumed until it succeeds.
+
+| Task | Where | How |
+|---|---|---|
+| Watering | Hydroponics rack (you pick up the watering can) | Aim the can over four flower pots with the mouse or A/D, hold SPACE or the mouse button to tilt it. The flow gauge shows a trickle, a steady stream or a gush: a steady stream waters best, a gush washes the soil out. Bring every pot into the green moisture band and keep it there; overwatering floods a pot. R refills the can at the tap |
+| Running | Exercise rig | Stride on the beat (A and D, alternating) and set the belt speed with W/S. Your heart rate follows the effort: conditioning builds fastest in the cardio zone (130–160 bpm). Above 172 you redline and burn stamina; run out and the belt slows |
+| Synthesis | Bioprinter, for every medicine | Three steps: dose three reagents to the recipe ratio (hold 1/2/3 or the valves; an overdose flushes that column), then seal with SPACE; balance the reactor's temperature (A/D heater) and pressure (W/S vent) in the green while exotherms kick it around; then press SPACE as the sweep crosses the green arc, three cycles |
+| Unpacking | Xenolab analyzer, when you bring a sample crate | Release the four pressure latches by holding them (1–4 or the mouse), crosswise: after one corner comes the opposite one, or the lid binds. Run the cutter round the thermal seal (hold SPACE, keep the blade depth in the green with W/S), peel it back, then lift the core out with SPACE while keeping the bubble level centred (A/D) before the core warms past −45 °C |
+| Scanner | Med-Bay scanner bed | Steer the beam crosshair (mouse or WASD) onto the head, chest and abdomen markers as you breathe; match the sensor trace to the reference (A/D frequency, W/S gain); then confirm each reading (1/2/3 or click) in the moment it settles. The result is your full diagnostic |
+| Wiring | Comm-Relay transceiver, EM shield | Drag each coloured wire to its matching terminal, or pick a wire and then its terminal with W/S and ENTER |
+
+### Plants
+
+The Bio-Dome is planted, not just shelved. Every hydroponic rack grows three tiers on rafts with net cups and rockwool plugs: butterhead lettuce (some red-leaf) and a little dwarf wheat at the bottom, basil and dwarf tomatoes in the middle, and flowers on top (zinnias, marigolds and nasturtiums). Flower troughs line the walls and there is a raised bed of dwarf sunflowers and wheat. The crew quarters have a potted orchid and a fern, and the Med-Bay has an orchid. Plants are built from curved, veined leaves, layered petals, stems and soil with perlite (`FMarsFloraBuilder`), grown fresh each session.
+
+### Maintenance shaft and vent hatches (`AMarsVentHatch`)
+
+Maintenance duct M-1 runs between the Bio-Dome and Storage & Comm: a tight crawlspace (crouch with C) of ribbed bays with floor grating over a cable trench, conduit, caged lamps and a fan unit at each end. Each end has a vent hatch in a lined sleeve through the wall, with hazard-striped bezels and a louvred grille that slides into the wall pocket.
+
+- **Buttons on both sides.** One push-button panel is on the room wall beside the hatch and one is inside the shaft. Press E at either panel to open or close it. A safety sensor reopens a closing grille if you step into the opening. Lamps show green when closed and amber when open.
+- **Breakdowns.** The panel prompt says what to do, and A.R.I.A. explains each breakdown the first time:
+
+  | Breakdown | What happens | Fix (hold E at the panel) |
+  |---|---|---|
+  | Jammed actuator | The grille sticks part-open and the motor sparks. The first jam is scripted, on the third use; after that it's rare. | Manual release: 4.5 s, or 2 s carrying the torque wrench |
+  | Airflow fault | The shaft fan stalls (the second time you go through, then now and then), and the hatch holds itself open to ventilate the duct. | Reset the fan breaker: 3 s |
+  | Damaged grille | A round through the grille bends it, and it stays stuck where it was. | Work it free: 5.5 s, or 2.5 s with the torque wrench or the welder |
+
+- **Something in the shaft.** The first time you crawl in after Sol 1 (or once the infection has a hold), the lights stutter and the creature is crouched at the far end, staring. Look away and it is closer; wait and it lunges. Its strike is psychosomatic shock: it can't wound you, but the shock stacks up. Shoot it and it comes apart. After the first ambush it only comes back now and then, when the infection is bad.
+
+### A.R.I.A.'s one-time hints (`MarsHints`)
+
+The first time a new situation happens, A.R.I.A. explains how to handle it and a short HINT line appears on the HUD:
+
+- a round through the hull
+- entering the maintenance shaft
+- a jammed hatch, an airflow fault or a damaged grille
+- the first psychosomatic strike
+- the end of the first shaft ambush
+
+Each situation is explained once per player profile, never again. The `MarsResetHints` console command brings them back.
+
+### Security monitor (`UMarsCctvWidget`)
+
+Pressing E at the CCTV bank opens a fullscreen CRT monitor: scanlines, a rolling bar, static on every camera switch, a REC lamp, the Sol and station time, and a motion line. Pick a camera on the clickable map or with 1–6 or A/D; ESC, E or TAB closes it.
+
+CAM-01 Airlock · CAM-02 Corridor A (J-2) · CAM-03 Bio-Dome · CAM-04 Engineering · CAM-05 Exterior Pad (looking at the rover) · CAM-06 Xenolab.
+
+As the infection worsens, switching cameras can catch the creature: standing still and staring into the lens, or darting across the frame. The motion line still reads NO MOVEMENT DETECTED.
+
+## Suit, rover and surface
 
 - **MCP suit:** 100 % O2 at 30 kPa, LiOH CO2 scrubbing and a battery-powered heater. The battery drains twice as fast below −60 °C. If it dies outside, you get hypothermia. It recharges indoors.
-- **RS-2 recon shuttle:** a flyable VTOL with its own battery and O2 reserve. It tops up your suit while you are seated.
+- **RV-1 "Mule" tracked rover** (`AMarsTrackedRover`): skid-steered tracks whose links wrap tightly around the sprocket, road wheels and idler, five suspension bogies per side, and a chase camera or cab view (V). In the glass canopy you can see yourself seated, suited, hands on the yoke, which turns as you steer. The cockpit has toggles, a gear lever, lit buttons, breakers, gauges with live needles and screens. The drill rig is a boom and mast with the drill head on rails, a hydraulic ram, a spinning bit and dust at the face. It sounds like a drill: the hydraulic motor spins up as the boom lowers, the gearbox whines, and once the bit bites you hear rock crushing with every cutter pass, chips cracking off and a low rumble through the mast. The motor bogs down on harder layers and spins down when the arm folds away. Its battery charges on the vehicle bay pad and slowly from its solar panel, and drains faster in solar storms. It tops up your suit while you drive. The drive sound is a low hum, the soft roll of the tracks over sand and the odd relay click in the cab.
+- **Rover sites** (`ARoverTaskSite`): calibration gates complete when you drive through them. Seismic, drill and salvage sites need you to stop within about 25 m and hold R. Cores go into the rear cargo bay.
+- **Physical cargo:** cores stay in the rover's rear cargo bay until you take them out. Walk to the back of the rover and press E at the cargo hatch. Heavy cores (ice and deep cores) are lifted out in both arms: you walk slower, can't sprint, and can't use weapons, tools, consumables or the inventory until you put them down (X sets them on the floor, where E picks them up again; E at the hatch stows them back in the rover). Light cargo goes straight into your inventory. A raw core must be sealed into a containment crate at the **packaging unit** (`AMarsPackagingUnit`, SEC-01 Airlock, hold E) before the Xeno Lab analyzer will take it. Crates carry hazard labels and their contents on a small screen. Saving while carrying puts everything back in the rover.
+- **Samples and serum:** analysing a crated ice core in the Xeno Lab finds the dormant organism. Assaying a crated deep core characterises the agent and leaves a deep-core culture vial, which the bioprinter needs for the anti-parasitic serum.
+- **Audio logs** (`AMarsAudioLog`): recorders at ALPHA, BETA, ARES-III and the crater. They play with subtitles and can be replayed from the pause menu.
 - **Surface beacons** can be deployed with B. Story sites have their own beacons, shown on the compass.
 - **Environment:** a day/night cycle, dust storms that build, peak and clear, and solar particle events.
 
+## A.R.I.A.
+
+- **Talk (T).** A comm terminal opens on the right; the station keeps running. Type anything and press ENTER. TAB cycles suggested questions ("What should I do next?", "Are we alone in here?", "Tell me a joke."). A.R.I.A. answers on screen and out loud. It also works from the rover cab.
+- **Personality.** HUMOUR and HONESTY, 0–100 %, in Settings → Gameplay or by saying "humour 30%" / "set honesty to 100". High honesty means blunt news about your health; it never lies about oxygen, pressure, breaches or stage 4.
+- **Knowledge.** Your vitals, the station, the rover, the current objective (ask for a hint), Dr. Miller's background, and the story only as far as you have reached it.
+- **Earth archive.** Ask about spaceflight history ("tell me about Apollo 13", "who was Gagarin", "has anyone ever been this alone?", "inspire me") and A.R.I.A. tells real stories: Gagarin, Tereshkova, Leonov's spacewalk, Gemini 8, Apollo 8, 11 and 13, Skylab 4, Salyut 7, Krikalev, Polyakov's 437 days on Mir, Mir's 1997 fire and collision, Scott Kelly's year, Chris Hadfield, Mars-500 and Shackleton's Endurance. "Tell me more" continues through the archive.
+- **Morale support.** When stress, fatigue, bad air, a breach, infection or long silence weigh on you, A.R.I.A. speaks up on her own with a short historical parallel and a practical next step (at most every 7 minutes on Normal chatter, every 5 on Verbose, never on Minimal). Tell her you're scared or lonely and she sometimes answers the same way.
+- **Offline / online.** By default a local dialogue core answers, entirely on your PC. An optional online mode (your own API key) allows fully free conversation. See [ARIA-Integration.md](ARIA-Integration.md).
+- **Quick replies.** Three chips above the input line, on F1–F3 or a click: STATION (operations), ARCHIVE (spaceflight history) and PLAYFUL. Each offers a fresh line after you use it.
+- **Banter.** Flirt with her and she flirts back: witty, warm and a little more affectionate the more you two talk like that ("I'd blush if I had a face"). She keeps it to romance and banter, never anything explicit, and during a breach, low oxygen, stage 3–4 or a solar storm she parks it and gets you safe first.
+- **Casual talk.** "How you doing?", "what's good", "wyd", "how you talking?" all land: she answers like a person, smooth, sharp and a little playful.
+- **Voice.** By default a rich, warm, confident feminine voice: lower and fuller in the chest, a little breathy, relaxed in rhythm, every sentence with its own intonation, mixed as if she is in the room with you. You can switch to the clear male voice or the classic synth, change the speed and set CHATTER: Minimal (story, alarms, replies), Normal (adds off-nominal status every 4 min, never a repeat) or Verbose.
+
+## Story extras
+
+- **Personnel file.** Pause menu → PERSONNEL FILE: Dr. Miller's record. The Directorate's annotation stays encrypted until you read the decrypted file on Sol 10.
+- **Epilogue.** After the Sol 12 transmission, nine pages tell what happened next (the file, the hearings, the ARES-VI rescue flight, Miller's last 214 sols, Portland, the organism, A.R.I.A.'s final log entry). The RTG choice, the serum and A.R.I.A.'s humour setting change it. Then CONTINUE - FREE ROAM. See [Lore.md](Lore.md).
+
 ## Items
 
-Glock-18 and 9×19 mm rounds · weld/sealant gun and sealant cartridges · torque wrench · radiation dosimeter · O2 canister · methylene blue cartridge · potassium iodide pills · Neuro-Antitoxin · Amifostine · water pouch · food ration · Chlorella paste · regolith and rock samples · bio-agent culture · quantum transistor · spare parts · surface beacon.
+Glock-18 and 9×19 mm rounds · weld/sealant gun and sealant cartridges · torque wrench · radiation dosimeter · O2 canister · methylene blue cartridge · potassium iodide pills · Neuro-Antitoxin · Amifostine · water pouch · food ration · Chlorella paste · regolith and rock samples · bio-agent culture · quantum transistor · spare parts · surface beacon · ice core sample · deep core sample · anti-parasitic serum.
 
 New item types are shown in an inspect view the first time you pick them up. This can be turned off under Settings → Gameplay.
 
@@ -138,4 +226,4 @@ New item types are shown in an inspect view the first time you pick them up. Thi
 
 ## Settings
 
-Tabs: **Controls** (rebind any key), **Camera** (sensitivity, invert Y, smoothing, head-bob, weapon sway, FOV), **Audio** (master, SFX, ambience, A.R.I.A. voice, music, subtitles), **Display** (window mode, resolution, V-Sync, frame limit, quality), and **Gameplay** (inspect new items on pickup).
+Tabs: **Controls** (rebind any key), **Camera** (sensitivity, invert Y, smoothing, head-bob, weapon sway, FOV), **Audio** (master, SFX, ambience, A.R.I.A. voice volume, music, subtitles, A.R.I.A. voice type, speech speed and chatter), **Display** (window mode, resolution, V-Sync, frame limit, quality), and **Gameplay** (inspect new items on pickup, A.R.I.A. humour and honesty).

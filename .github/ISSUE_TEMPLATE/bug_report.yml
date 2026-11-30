@@ -1,0 +1,49 @@
+name: Bug report
+description: Something broke, crashed or behaved wrongly in the game.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing ARES-VI. One bug per report, please.
+  - type: input
+    id: version
+    attributes:
+      label: Game version
+      description: The first lines of VERSION.txt in the game folder (or the release name).
+      placeholder: "2026.11.30-abc1234"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where and when
+      description: Sol, time of day, module or surface site, and your disease stage if you know it.
+      placeholder: "Sol 4, 14:20, SEC-04 Xeno Lab, stage 1"
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often?
+      options:
+        - Every time
+        - Sometimes
+        - Once
+  - type: input
+    id: pc
+    attributes:
+      label: PC
+      description: Windows version, graphics card, RAM.
+      placeholder: "Windows 11, GTX 1660, 16 GB"
+  - type: textarea
+    id: files
+    attributes:
+      label: Screenshots or crash files
+      description: Drag screenshots here. If the game crashed, zip the newest folder in %LOCALAPPDATA%\MarsSurvival\Saved\Crashes and attach it.
