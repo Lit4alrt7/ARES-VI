@@ -11,8 +11,8 @@ body:
     id: version
     attributes:
       label: Game version
-      description: The first lines of VERSION.txt in the game folder (or the release name).
-      placeholder: "2026.11.30-abc1234"
+      description: The Version line of VERSION.txt in the game folder (or the release name).
+      placeholder: "0.2.0"
     validations:
       required: true
   - type: textarea

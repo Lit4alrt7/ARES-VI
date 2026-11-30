@@ -71,6 +71,20 @@ $Catalog = [ordered]@{
         Args  = @("-DevCmdAt=6", "-DevCmd=MarsSkipTutorial|MarsDoffSuit", "-DevCmd2At=8", "-DevCmd2=MarsMinigame_2")
         Shots = @(11)
     }
+    "rover-orbit" = @{
+        # RV-1 docked at the vehicle bay; -AutoLookAround orbits the chase camera 30 deg/s.
+        Args  = @("-EvaUnlocked", "-DevCmdAt=1", "-DevCmd=MarsSkipTutorial|MarsSetHour_16", "-AutoBoard", "-AutoLookAround")
+        Shots = Range 6 18 0.4
+        Gif   = $true
+        Fps   = 6
+    }
+    "rover-bay" = @{
+        # Stills around the bay; frame 01 (station domes behind the rover) is the README banner source.
+        Args  = @("-EvaUnlocked", "-DevCmdAt=1", "-DevCmd=MarsSkipTutorial|MarsSetHour_17", "-AutoBoard", "-AutoLookAround")
+        Shots = Range 6 17 1
+    }
+    # Wreck shots: once the map is regenerated with the wrecks, add "|MarsRoverTo_WRECK-KESTREL" to a scene's
+    # -DevCmd (MarsRoverTo turns "-" back into "_"). The v0.2.0 map has no wreck actors, so it does nothing there.
     "minigame-watering" = @{
         Args  = @("-DevCmdAt=6", "-DevCmd=MarsSkipTutorial|MarsDoffSuit", "-DevCmd2At=8", "-DevCmd2=MarsMinigame_0", "-AutoMinigame")
         Shots = Range 10 14 0.25

@@ -106,11 +106,15 @@ powershell -ExecutionPolicy Bypass -File Scripts\Capture-Media.ps1 -Scenes rover
 |---|---|
 | `rover-drive` (GIF) | RV-1 driving itself across the surface, chase camera |
 | `rover-cab` | The rover cockpit view |
-| `rover-drill` (GIF) | The drill rig working at the ICE-1 site |
+| `rover-drill` (GIF) | The drill rig working at the crater site |
 | `cctv` | The fullscreen security monitor at disease stage 3, with the creature on a feed |
 | `observation-deck` | Floor 2, the Observation Deck scanner and viewport |
+| `rover-orbit` (GIF) | The chase camera orbiting RV-1 on the vehicle bay (`-AutoLookAround`) |
+| `rover-bay` | Twelve stills around the docked rover. Frame 01, with the domes behind, is the source of `banner.jpg` |
 | `minigame-synthesis` | The medicine synthesis task |
 | `minigame-watering` (GIF) | The watering task playing itself |
+
+The README banner (`Documentation/media/banner.jpg`) is `rover-bay-01.png` shifted right, faded to black on the left, with the title set in Segoe UI Black and Consolas, rendered with an ffmpeg `drawtext` filter graph.
 
 It needs a compiled Development Editor target and ffmpeg (`winget install Gyan.FFmpeg`). Options: `-Width/-Height` (capture size), `-GifWidth`, `-KeepFrames` (keep every GIF frame as PNG), `-TimeoutSeconds`. Look at the results before you commit them. A scene whose timing no longer fits the game just needs new `Shots` times in the script's catalogue.
 

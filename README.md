@@ -1,13 +1,36 @@
-# ARES-VI
+<p align="center">
+  <img src="Documentation/media/banner.jpg" alt="ARES-VI: the RV-1 rover docked at the Ares-IV outpost on Mars" width="100%">
+</p>
 
-**A hard sci-fi psychological survival horror game set on Mars in 2087.**
-Alone at the Ares-IV outpost, you keep a failing station alive, drive a tracked rover across Arabia Terra, and try to tell real footsteps from the ones your poisoned brain invents.
+<p align="center">
+  <b>A hard sci-fi survival horror game set on Mars in 2087.</b><br>
+  Alone at the Ares-IV outpost, you keep a failing station alive, drive a tracked rover across Arabia Terra,<br>
+  and try to tell real footsteps from the ones your poisoned brain invents.
+</p>
 
-Created by **[Lit4alrt7](https://github.com/Lit4alrt7)** · Unreal Engine 5.3 · C++
+<p align="center">
+  <a href="https://github.com/Lit4alrt7/ARES-VI/releases/latest/download/ARES-IV-Win64.zip"><img src="https://img.shields.io/badge/Download-Windows%2064--bit-c1440e?style=for-the-badge&logo=windows" alt="Download for Windows"></a>
+  <a href="https://github.com/Lit4alrt7/ARES-VI/releases/latest"><img src="https://img.shields.io/github/v/release/Lit4alrt7/ARES-VI?style=for-the-badge&label=version&color=444" alt="Latest release"></a>
+  <a href="https://github.com/Lit4alrt7/ARES-VI/releases"><img src="https://img.shields.io/github/downloads/Lit4alrt7/ARES-VI/total?style=for-the-badge&color=444" alt="Downloads"></a>
+</p>
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows%2064--bit-c1440e?style=for-the-badge&logo=windows)](https://github.com/Lit4alrt7/ARES-VI/releases/latest/download/ARES-IV-Win64.zip)
-[![Latest release](https://img.shields.io/github/v/release/Lit4alrt7/ARES-VI?style=for-the-badge&label=version&color=444)](https://github.com/Lit4alrt7/ARES-VI/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Lit4alrt7/ARES-VI/total?style=for-the-badge&color=444)](https://github.com/Lit4alrt7/ARES-VI/releases)
+<p align="center">
+  <a href="#download--play"><b>Download</b></a> &nbsp;·&nbsp;
+  <a href="#first-5-minutes-on-mars">First 5 minutes</a> &nbsp;·&nbsp;
+  <a href="Documentation/wiki/Home.md">Wiki</a> &nbsp;·&nbsp;
+  <a href="#screenshots">Screenshots</a> &nbsp;·&nbsp;
+  <a href="Documentation/Project-Roadmap.md">Roadmap</a> &nbsp;·&nbsp;
+  <a href="https://github.com/Lit4alrt7/ARES-VI/issues/new/choose">Report a bug</a>
+</p>
+
+<p align="center">Created by <a href="https://github.com/Lit4alrt7"><b>Lit4alrt7</b></a> · Unreal Engine 5.3 · C++</p>
+
+---
+
+> **A.R.I.A. &nbsp;[ UPLINK ]**
+> Uplink dark - but I am logging a repeating black-box ping on 401.5 MHz. Source: orbital relay R-3. R-3 was reported de-orbited on Sol 97. I will keep listening. The rest of the day is yours.
+
+Twelve Sols. One crew member. A station computer that only knows what its sensors can measure, and something that keeps turning up where the sensors say nothing is.
 
 ![The RV-1 tracked rover crossing the Martian surface](Documentation/media/rover-drive.gif)
 
@@ -18,6 +41,7 @@ Created by **[Lit4alrt7](https://github.com/Lit4alrt7)** · Unreal Engine 5.3 ·
 - [Download & Play](#download--play)
 - [First 5 minutes on Mars](#first-5-minutes-on-mars)
 - [Gameplay in motion](#gameplay-in-motion)
+- [Wiki](#wiki)
 - [Known issues & feedback](#known-issues--feedback)
 - [The game](#the-game)
 - [The station](#the-station)
@@ -78,6 +102,8 @@ A quick start so you don't get lost. Everything can be rebound under **Settings 
 | *RV-1 "Mule" on the move: skid-steered tracks, dust, live dashboard* | *The drill rig cutting a core at the crater* |
 | ![The watering task in the Bio-Dome](Documentation/media/minigame-watering.gif) | ![The fullscreen CCTV security monitor](Documentation/media/cctv-monitor.jpg) |
 | *Hands-on tasks: keeping the hydroponics alive* | *The security monitor: six cameras, static on every switch* |
+| ![Orbiting RV-1 on the vehicle bay pad](Documentation/media/rover-orbit.gif) | ![RV-1 docked beside the station's domes](Documentation/media/rover-bay.jpg) |
+| *RV-1 on the vehicle bay, charging between runs* | *Docked at the outpost: the Bio-Dome and the ring behind it* |
 
 ### Trailer
 
@@ -91,10 +117,25 @@ New GIFs and screenshots are captured straight from the game with [`Scripts/Capt
 
 ---
 
+## Wiki
+
+Five pages that go deeper than this README. They live in [`Documentation/wiki/`](Documentation/wiki/Home.md) and are mirrored to the repository's **Wiki** tab.
+
+| Page | Read it for |
+|---|---|
+| [Lore & Story](Documentation/wiki/01-Lore-and-Story.md) | Who you are, why you stayed, and what the creature is |
+| [Gameplay & Systems](Documentation/wiki/02-Gameplay-and-Systems.md) | The two-floor station, the vents, RV-1, the daily tasks, the cameras |
+| [Project Details](Documentation/wiki/03-Project-Details.md) | Scope, campaign structure and how the code fits together |
+| [Download & Controls](Documentation/wiki/04-Download-and-Controls.md) | Getting the build running, every key, saving |
+| [FAQ & Troubleshooting](Documentation/wiki/05-FAQ-and-Troubleshooting.md) | Common questions, performance, fixes |
+
+---
+
 ## Known issues & feedback
 
 **Build notes**
 
+- **v0.2.0: the story stops at Sol 6.** The KESTREL wreck mission is in the code, but this build's map was saved before the wreck sites were placed, so "Drive west to the KESTREL crash site" can't be completed. Sols 1–5 play normally. The next build fixes it.
 - **Not code-signed.** Windows SmartScreen asks you to confirm the first launch.
 - **Full campaign not yet playtested end to end.** Every system has been tested on its own, but pacing across all 12 Sols, the RTG choice and free roam still need full runs. Your notes help.
 - **Old saves.** Saves from builds before the 12-Sol campaign won't resume in the right place. Start a new game.
@@ -200,19 +241,19 @@ You are Dr. David Miller, 27, a synthetic biologist who grew up in his father's 
 
 ### Wreck missions
 
-Three crash sites lie within rover range. You drive out, go inside on foot, and get out again through a different route when the way you came in collapses.
+Three crash sites within rover range. You drive out, go inside on foot, and get out again through a different route when the way you came in collapses. The missions, the radiation model and the creature's wreck behaviour are in the code; the wreck sites themselves arrive with the next build's map (see [Known issues](#known-issues--feedback)).
 
 | Wreck | When | Inside |
 |---|---|---|
 | **KESTREL**, Directorate surveillance platform | Sol 6 | Pull the cipher core from the transmitter bay past a cracked RTG |
 | **MERIDIAN**, ARES-III supply ship | Sol 10 | Reach the engine room for a waveguide and cryo-pump; the reactor shield is split |
-| **TETHYS**, orbital tanker | Optional, from Sol 7 | A medical cache beside a leaking isotope tank. The Observation Deck picks up its distress loop |
+| **TETHYS**, orbital tanker | Optional, from Sol 7 | A medical cache beside a leaking isotope tank. The A.R.I.A. Core's signal intercept picks up its distress loop |
 
 Radiation is tracked as a dose. Bulkheads and the rover's hull shield you, and the hull shields less as it takes damage. The creature comes far more often inside the wrecks, and a higher dose makes it worse.
 
 ### In development: the next story update
 
-The next major update rewrites the protagonist and the emotional core of the campaign. **The wreck missions above are already in the build. Everything in this list is not yet.**
+The next major update rewrites the protagonist and the emotional core of the campaign. **Nothing in this list is in the current build yet.** The full version is on the wiki's [Lore & Story](Documentation/wiki/01-Lore-and-Story.md) page.
 
 - **A father far from home.** An American engineer, dispatched to Mars from Caracas, leaves behind his wife and young daughter. His daughter has blood cancer, and this high-stakes contract is what pays for her blood transplant operation.
 - **Cut off on Sol 2.** The quantum relays to Earth fail on the second Sol. His only anchors are his daughter's drawing, a single message from his wife, and A.R.I.A., his one companion: warm and supportive.
@@ -329,13 +370,16 @@ The `Open_MarsSurvival.bat` and `Play_MarsSurvival.bat` launchers contain hard-c
 - [x] RV-1 tracked rover, drill rig, physical cargo and crating
 - [x] CCTV security monitor, hands-on tasks, creature encounters
 - [x] Windows release packaging with checksums, and a capture pipeline for README media
-- [x] Irradiated wreck missions: KESTREL, MERIDIAN and the optional TETHYS
+- [x] Irradiated wreck missions in code: KESTREL, MERIDIAN and the optional TETHYS
+- [ ] **Wreck sites in the map** and a fixed build that plays past Sol 6 (v0.2.1)
 - [ ] **Story update:** the Caracas family storyline, the guilt-voiced creature, bunk encounters ([details](#in-development-the-next-story-update))
 - [ ] **Trailer** (slot ready in [Gameplay in motion](#trailer))
 - [ ] **Full-campaign playtest** and pacing pass (feedback welcome via [issues](https://github.com/Lit4alrt7/ARES-VI/issues/new/choose))
 - [ ] Optional comm-window timer (`AMarsGameMode::CommWindowMinutes`, currently off)
 - [ ] Custom intro music (`Content/Audio/IntroTheme.wav`; a procedural theme plays until then)
 - [ ] Portable launcher scripts (no hard-coded paths)
+
+Phases, milestones and the release checklist: **[Project roadmap](Documentation/Project-Roadmap.md)**.
 
 ---
 
@@ -345,6 +389,8 @@ The `Open_MarsSurvival.bat` and `Play_MarsSurvival.bat` launchers contain hard-c
 ARES-VI/
 ├── MarsSurvival.uproject
 ├── INSTALL.md                  Player guide: download, unzip, launch, troubleshoot
+├── CONTRIBUTING.md             Workflow and code conventions
+├── SECURITY.md                 How to report a vulnerability
 ├── Config/                     Engine, game and input settings
 ├── Content/
 │   ├── MarsSurvival/Maps/      AresStation.umap (Git LFS)
@@ -367,9 +413,9 @@ ARES-VI/
 │   ├── UI/                     HUD, menus, A.R.I.A. terminal, CCTV monitor, tasks, arcade, epilogue
 │   ├── Vehicles/               RV-1 tracked rover
 │   └── World/                  Generators, environment, storms, ladders, roof, vents, doors, breaches, rover sites, audio logs
-├── Scripts/                    Packaging, publishing, media capture, A.R.I.A. online-mode setup
-├── Documentation/              Design and technical docs, media/ (GIFs, stills), screenshots/
-└── .github/ISSUE_TEMPLATE/     Bug report and playtest feedback forms
+├── Scripts/                    Packaging, publishing (release and wiki), media capture, A.R.I.A. online-mode setup
+├── Documentation/              Design and technical docs, roadmap, wiki/ (5 pages), media/, screenshots/
+└── .github/                    Issue forms (bug, playtest, idea) and the pull request template
 ```
 
 ## Documentation
@@ -377,6 +423,8 @@ ARES-VI/
 | Document | Contents |
 |---|---|
 | [INSTALL.md](INSTALL.md) | Player guide for the downloadable build |
+| [Wiki](Documentation/wiki/Home.md) | Lore & story, gameplay & systems, project details, download & controls, FAQ |
+| [Project roadmap](Documentation/Project-Roadmap.md) | Phases, milestones, release readiness |
 | [Gameplay](Documentation/Gameplay.md) | Systems in depth: story steps, disease, habitat, creature, tasks, rover, saving |
 | [Lore](Documentation/Lore.md) | Characters, the organism, the Directorate and the epilogue |
 | [A.R.I.A.](Documentation/ARIA-Integration.md) | Voice, conversation terminal, personality settings, offline core and optional online mode |
@@ -385,6 +433,8 @@ ARES-VI/
 | [Releasing](Documentation/Releasing.md) | Packaging, testing and publishing a build |
 | [Distribution](Documentation/Distribution.md) | Direct links, mirrors, torrent and checksums |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Workflow and code conventions |
+| [Contributing & settings](Documentation/Contributing-and-Settings.md) | Pull request standards and the recommended repository settings |
+| [Quality & security](Documentation/Quality-and-Security.md) | Build hygiene, release safety, secrets · [SECURITY.md](SECURITY.md) for reporting |
 
 ---
 

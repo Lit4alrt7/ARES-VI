@@ -4,9 +4,10 @@ Thanks for your interest in the project. This guide explains how to set up, make
 
 ## Before you start
 
-1. Follow the setup steps in the [README](README.md#installation-and-setup). You need UE 5.3, Visual Studio 2022 with MSVC 14.44.35207, and Git LFS.
+1. Follow the setup steps in the [README](README.md#building-from-source). You need UE 5.3, Visual Studio 2022 with MSVC 14.44.35207, and Git LFS.
 2. Read [Documentation/Architecture.md](Documentation/Architecture.md) to see where things live.
 3. For larger changes, open an issue first so the approach can be discussed.
+4. Pull request standards and the repository's settings: [Contributing & settings](Documentation/Contributing-and-Settings.md). Build and release standards: [Quality & security](Documentation/Quality-and-Security.md).
 
 ## Workflow
 
@@ -15,7 +16,7 @@ Thanks for your interest in the project. This guide explains how to set up, make
 2. Make your change. Keep each pull request focused on one thing.
 3. Build **Development Editor | Win64** with no errors and no new warnings.
 4. Play through the part of the game you touched: at minimum, start a new mission and reach the affected system.
-5. Open a pull request that describes:
+5. Open a pull request. The [template](.github/PULL_REQUEST_TEMPLATE.md) asks for:
    - what changed and why,
    - how you tested it,
    - screenshots or a short clip for visual or gameplay changes.
@@ -49,9 +50,13 @@ The project is C++ only. There is no Blueprint gameplay logic, and the world is 
 
 Package builds with `Scripts/Package-Windows.ps1` and follow the checklist in [Documentation/Releasing.md](Documentation/Releasing.md). Never upload a build you haven't played through at least once.
 
+## Wiki
+
+The wiki pages are written in [`Documentation/wiki/`](Documentation/wiki/Home.md) and mirrored to the Wiki tab with `Scripts/Publish-Wiki.ps1`. Edit them here, in a pull request, not on the web.
+
 ## Reporting bugs
 
-Open an issue that includes:
+Security problems go through [SECURITY.md](SECURITY.md), privately. For everything else, open an issue that includes:
 
 - what you did, what you expected and what happened,
 - the Sol, chapter and disease stage if relevant,
