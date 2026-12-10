@@ -13,7 +13,7 @@ What ARES-VI is made of, how big it is, and how the parts talk to each other.
 | Code size | 183 C++ files, about 56,000 lines (v0.2.1) |
 | Platform | Windows 10/11, 64-bit |
 | Campaign | 12 Sols in four acts, designed for about eight hours, then free roam |
-| Download | {{DLSIZE}} |
+| Download | 182 MB zip, about 0.3 GB unpacked (v0.2.1) |
 | Look | PS1-era on purpose: vertex jitter, affine texture warp, Bayer dither, CRT scanlines |
 | Audio | Synthesised in real time; A.R.I.A. speaks through the Windows speech API |
 

@@ -6,7 +6,7 @@
 
 That link always serves the newest release. Older versions, release notes and checksums: **[Releases](https://github.com/Lit4alrt7/ARES-VI/releases)**.
 
-1. **Download** the zip ({{ZIPMB}} MB for v0.2.1). You don't need Unreal Engine.
+1. **Download** the zip (182 MB for v0.2.1). You don't need Unreal Engine.
 2. **Extract it.** Right-click → **Extract All…** → a normal folder such as `Documents\Games`. Don't run the game from inside the zip.
 3. **Play.** Open the `ARES-IV` folder and double-click **`ARES-IV.exe`**.
 
