@@ -7,6 +7,7 @@
 #include "Player/EVASuitComponent.h"
 #include "Core/MarsUserSettings.h"
 #include "Player/MarsCharacter.h"
+#include "Player/MarsClaustrophobiaComponent.h"
 #include "World/MarsEnvironmentSubsystem.h"
 #include "World/MarsStationSubsystem.h"
 #include "Camera/CameraComponent.h"
@@ -84,15 +85,22 @@ void UMarsAudioManager::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	const bool bHelmet = Suit && Suit->IsHelmetSealed();
 	TinnitusSpike = FMath::Max(TinnitusSpike - DeltaTime * 0.02f, 0.0f);
 
+	// Claustrophobic dread in a tight space: louder, quicker breaths and a harder heart (slow and deep while you
+	// stand still to steady yourself), and the world closes in to a muffle.
+	const UMarsClaustrophobiaComponent* Claustro = C->GetClaustrophobia();
+	const float Dread = Claustro ? Claustro->GetDread01() : 0.0f;
+	const bool bSteadying = Claustro && Claustro->IsSteadying();
+
 	// Heartbeat - muffled in the ears; in Stage 4 it drowns everything else.
 	const float HeartGain = Bio->IsDead() ? 0.0f : FMath::Clamp((Stage >= 2 ? 0.08f : 0.0f) + Hypoxia * 0.5f + Bio->PanicLevel * 0.3f
-		+ (Stage >= 4 ? 0.6f : 0.0f) + Exhaustion * 0.12f, 0.0f, 1.0f);
+		+ (Stage >= 4 ? 0.6f : 0.0f) + Exhaustion * 0.12f + Dread * 0.25f, 0.0f, 1.0f);
 	Synth->SetHeartbeat(Bio->HeartRateBpm, HeartGain);
 
 	// Breathing / gasping (louder inside a sealed helmet).
-	const float BreathGain = Bio->IsDead() ? 0.0f : FMath::Clamp(0.04f + Exhaustion * 0.25f + (Stage >= 2 ? 0.12f : 0.0f) + Hypercapnia * 0.2f + (bHelmet ? 0.1f : 0.0f), 0.0f, 0.6f);
-	const float Gasp = FMath::Clamp((Stage >= 2 ? 0.45f : 0.0f) + Hypercapnia + Exhaustion * 0.5f, 0.0f, 1.0f);
-	Synth->SetBreathing(10.0f + Bio->HeartRateBpm / 6.0f + Exhaustion * 10.0f, BreathGain, Gasp);
+	const float BreathGain = Bio->IsDead() ? 0.0f : FMath::Clamp(0.04f + Exhaustion * 0.25f + (Stage >= 2 ? 0.12f : 0.0f) + Hypercapnia * 0.2f + (bHelmet ? 0.1f : 0.0f)
+		+ Dread * (bSteadying ? 0.18f : 0.3f), 0.0f, 0.7f);
+	const float Gasp = FMath::Clamp((Stage >= 2 ? 0.45f : 0.0f) + Hypercapnia + Exhaustion * 0.5f + (bSteadying ? 0.0f : Dread * 0.35f), 0.0f, 1.0f);
+	Synth->SetBreathing(10.0f + Bio->HeartRateBpm / 6.0f + Exhaustion * 10.0f + (bSteadying ? -4.0f : Dread * 8.0f), BreathGain, Gasp);
 
 	// Tinnitus: faint metallic ringing from Stage 1, spikes on hallucinations.
 	static const float StageTinnitus[] = { 0.0f, 0.004f, 0.008f, 0.015f, 0.02f };
@@ -139,7 +147,16 @@ void UMarsAudioManager::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 		bVehicleCab = false;
 	}
 	const float CabDamp = VehicleTimeout > 0.0f ? (bVehicleCab ? 0.25f : 0.8f) : 1.0f;
-	Synth->SetWind(Module ? 0.0f : (0.03f + Storm * 0.3f) * (bHelmet ? 0.7f : 1.0f) * Duck * CabDamp);
+	// Indoors the wind is felt through the hull: a faint low buffeting that swells with a dust storm, and gusts that
+	// make the frame creak somewhere in the module.
+	Synth->SetWind(Module ? (0.006f + Storm * 0.07f) * Duck : (0.03f + Storm * 0.3f) * (bHelmet ? 0.7f : 1.0f) * Duck * CabDamp);
+	StormCreakTimer -= DeltaTime;
+	if (Module && Storm > 0.2f && StormCreakTimer <= 0.0f)
+	{
+		StormCreakTimer = FMath::FRandRange(6.0f, 16.0f) / (0.5f + Storm);
+		const FVector Wall = Module->GetActorLocation() + FVector(FMath::FRandRange(-400.0f, 400.0f), FMath::FRandRange(-300.0f, 300.0f), 220.0f);
+		PlayHullGroan(Wall, 0.25f + 0.4f * Storm);
+	}
 
 	// Critical state: suit O2 under 15 %, deep hypoxia, or the Stage 4 countdown -> muffle the world.
 	float Critical = FMath::Clamp((Hypoxia - 0.45f) / 0.4f, 0.0f, 1.0f);
@@ -152,7 +169,7 @@ void UMarsAudioManager::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 		Critical = FMath::Max(Critical, 0.6f);
 	}
 	CriticalFactor = Bio->IsDead() ? 0.0f : Critical;
-	Synth->SetMuffle(FMath::Max(CriticalFactor * 0.9f, bHelmet ? 0.22f : 0.0f));
+	Synth->SetMuffle(FMath::Max3(CriticalFactor * 0.9f, bHelmet ? 0.22f : 0.0f, Dread * 0.35f));
 	if (CriticalFactor > 0.0f)
 	{
 		Synth->SetHeartbeat(Bio->HeartRateBpm, FMath::Max(HeartGain, 0.35f + 0.5f * CriticalFactor));
@@ -191,7 +208,7 @@ void UMarsAudioManager::PlayFootstep(float Gain, int32 Surface)
 	{
 		// Left foot, right foot: a slight alternating offset in the stereo image, plus a little scatter.
 		bLeftFoot = !bLeftFoot;
-		Synth->Trigger(EMarsSynthEvent::Footstep, 0.25f * Gain, (bLeftFoot ? -0.07f : 0.07f) + FMath::FRandRange(-0.03f, 0.03f), Surface > 0 ? 1.0f : 0.0f);
+		Synth->Trigger(EMarsSynthEvent::Footstep, 0.25f * Gain, (bLeftFoot ? -0.07f : 0.07f) + FMath::FRandRange(-0.03f, 0.03f), static_cast<float>(FMath::Clamp(Surface, 0, 4)));
 	}
 }
 
@@ -407,6 +424,15 @@ void UMarsAudioManager::PlayBreachWhistle(FVector Location, float Strength)
 void UMarsAudioManager::PlayBreachAlarm() { if (Synth) { Synth->Trigger(EMarsSynthEvent::BreachAlarm, 0.8f, 0.0f); } }
 void UMarsAudioManager::PlayHydraulicSqueak(float Gain) { if (Synth) { Synth->Trigger(EMarsSynthEvent::HydraulicSqueak, 0.45f * Gain, FMath::FRandRange(-0.4f, 0.4f)); } }
 void UMarsAudioManager::PlayDrillGrind() { if (Synth) { Synth->Trigger(EMarsSynthEvent::DrillGrind, 0.7f, 0.3f); } }
+void UMarsAudioManager::PlayLandingThud(float Strength, int32 Surface)
+{
+	if (Synth)
+	{
+		Synth->Trigger(EMarsSynthEvent::LandingThud, FMath::Lerp(0.18f, 0.6f, FMath::Clamp(Strength, 0.0f, 1.0f)), FMath::FRandRange(-0.05f, 0.05f), static_cast<float>(FMath::Clamp(Surface, 0, 4)));
+	}
+}
+void UMarsAudioManager::PlayPaper(float Gain) { if (Synth) { Synth->Trigger(EMarsSynthEvent::PaperRustle, 0.32f * Gain, FMath::FRandRange(-0.1f, 0.1f)); } }
+void UMarsAudioManager::PlaySwitchClick(int32 Kind, float Gain) { if (Synth) { Synth->Trigger(EMarsSynthEvent::SwitchClick, 0.42f * Gain, FMath::FRandRange(-0.12f, 0.12f), static_cast<float>(FMath::Clamp(Kind, 0, 2))); } }
 
 void UMarsAudioManager::SetVehicleAudio(float Gain, float Rpm01, float ClanksPerSecond, bool bInCab)
 {

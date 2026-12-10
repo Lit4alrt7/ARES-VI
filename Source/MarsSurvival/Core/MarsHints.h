@@ -10,8 +10,11 @@
  */
 namespace MarsHints
 {
-	/** Gives the hint for this situation if it has not been given before. True if it was given now. */
-	MARSSURVIVAL_API bool Trigger(const UObject* WorldContext, FName Situation);
+	/**
+	 * Gives the hint for this situation if it has not been given before. True if it was given now.
+	 * bSpeak false shows only the HUD line: for callers that have just had A.R.I.A. say something more specific.
+	 */
+	MARSSURVIVAL_API bool Trigger(const UObject* WorldContext, FName Situation, bool bSpeak = true);
 
 	MARSSURVIVAL_API bool HasSeen(FName Situation);
 

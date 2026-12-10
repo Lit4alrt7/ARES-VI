@@ -22,7 +22,10 @@ param(
     [string]$NotesFile = "",
     [string]$Target = "main",
     [switch]$Draft,
-    [switch]$FullRelease   # default is a pre-release (demo)
+    [switch]$FullRelease,  # default is a pre-release (demo)
+    # More files to attach, for example a trailer video. Release\<zip name>.torrent and MAGNET.txt
+    # (from New-Torrent.ps1) are attached automatically when they exist.
+    [string[]]$ExtraAssets = @()
 )
 
 $ErrorActionPreference = "Stop"
@@ -137,13 +140,24 @@ if ($release) {
 }
 
 # ---- Upload assets ---------------------------------------------------------------
-foreach ($file in @($ZipPath, $SumsPath)) {
+$TorrentPath = Join-Path $ReleaseDir ([IO.Path]::ChangeExtension($info.zip, ".torrent"))
+$MagnetPath  = Join-Path $ReleaseDir "MAGNET.txt"
+$assets = @($ZipPath, $SumsPath, $TorrentPath, $MagnetPath) + @($ExtraAssets | ForEach-Object { (Resolve-Path $_).Path })
+foreach ($file in $assets) {
     if (-not (Test-Path $file)) { continue }
     $name = Split-Path -Leaf $file
     foreach ($old in @($release.assets | Where-Object { $_.name -eq $name })) {
         Invoke-RestMethod -Headers $Headers -Uri "$Api/releases/assets/$($old.id)" -Method Delete | Out-Null
     }
-    $type = if ($name -like "*.zip") { "application/zip" } else { "text/plain" }
+    $type = switch -Wildcard ($name) {
+        "*.zip"     { "application/zip" }
+        "*.torrent" { "application/x-bittorrent" }
+        "*.mp4"     { "video/mp4" }
+        "*.jpg"     { "image/jpeg" }
+        "*.png"     { "image/png" }
+        "*.json"    { "application/json" }
+        default     { "text/plain" }
+    }
     $mb = [math]::Round((Get-Item $file).Length / 1MB, 1)
     Write-Host "Uploading $name ($mb MB) ..."
     $uploadUri = "https://uploads.github.com/repos/$Owner/$Repo/releases/$($release.id)/assets?name=$([uri]::EscapeDataString($name))"

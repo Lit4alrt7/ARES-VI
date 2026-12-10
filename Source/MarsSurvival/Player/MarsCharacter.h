@@ -11,6 +11,7 @@ class UPlayerBiometricsComponent;
 class UEVASuitComponent;
 class UMarsInventoryComponent;
 class UHallucinationDirectorComponent;
+class UMarsClaustrophobiaComponent;
 class URetroPostProcessComponent;
 class UMarsAudioManager;
 class UMarsProceduralSynth;
@@ -76,6 +77,14 @@ public:
 	void AddRecoil(float PitchDegrees, float YawDegrees);
 	/** Short jolt (bulkhead slams, impacts). */
 	void AddCameraShake(float Strength) { AddRecoil(Strength * 0.6f, FMath::FRandRange(-Strength, Strength) * 0.5f); }
+	/**
+	 * Soft body impulse that moves only the camera, never the aim: DownCm dips the head (a heavy footfall, leaning
+	 * on a lever), NodDegrees tips the view forward. Springs back on its own; scaled by the head-bob setting.
+	 */
+	void AddViewImpulse(float DownCm, float NodDegrees = 0.0f);
+	/** What the boots are on: 0 deck, 1 regolith, 2 maintenance duct, 3 grating / stairs / ladder, 4 wreck hull. */
+	int32 GetFootSurface(const FHitResult* FloorHit = nullptr) const;
+	virtual void Landed(const FHitResult& Hit) override;
 	/** Show a newly picked-up item in front of the camera; mouse rotates it, E / click stores it. */
 	void BeginInspect(EMarsItemType ItemType, bool bForce = false);
 	void EndInspect();
@@ -109,6 +118,7 @@ public:
 	UEVASuitComponent* GetSuit() const { return Suit; }
 	UMarsInventoryComponent* GetInventory() const { return Inventory; }
 	UHallucinationDirectorComponent* GetHallucinationDirector() const { return HallucinationDirector; }
+	UMarsClaustrophobiaComponent* GetClaustrophobia() const { return Claustrophobia; }
 	UMarsAudioManager* GetAudioManager() const { return AudioManager; }
 	UAriaVoiceComponent* GetAriaVoice() const { return AriaVoice; }
 
@@ -131,6 +141,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Mars Character")
 	FText GetFocusPrompt() const { return FocusPrompt; }
+	/** Seconds the current interaction target has been under the crosshair (0 on a new one). */
+	float GetFocusAge() const { return FocusAge; }
+	/** 1 right after pressing E on something, fading to 0 over a quarter second. */
+	float GetInteractFlash() const { return InteractFlash; }
 
 	UFUNCTION(BlueprintPure, Category = "Mars Character")
 	bool IsDead() const { return bIsDead; }
@@ -239,9 +253,9 @@ public:
 	UFUNCTION(Exec)
 	void MarsPlayLog(const FString& Tag);
 
-	/** MarsRoverTo <actor tag> - park RV-1 beside a tagged site (testing). */
+	/** MarsRoverTo <actor tag> [standoff cm] - park RV-1 beside a tagged site, or that far clear of its west edge facing it (testing, media). */
 	UFUNCTION(Exec)
-	void MarsRoverTo(const FString& Tag);
+	void MarsRoverTo(const FString& Args);
 
 	/** MarsMap - toggle the tactical map. */
 	UFUNCTION(Exec)
@@ -251,6 +265,44 @@ public:
 	UFUNCTION(Exec)
 	void MarsWalk(float Seconds);
 	float DevWalkTime = 0.0f;
+
+	/**
+	 * MarsRoute <module name part> <x,y[,z][c]/x,y...> - walk a waypoint path like a player would (steering, W only),
+	 * in that module's local frame. A trailing 'c' crouches for that leg; z (feet height, local) must also be reached.
+	 * Logs each waypoint and "MarsRoute STUCK" if no progress for 4 s - an automated reachability test.
+	 */
+	UFUNCTION(Exec)
+	void MarsRoute(const FString& Module, const FString& Points);
+
+	/** MarsAuditDoors - list every solid object standing in a doorway's walk-through zone, both sides (testing). */
+	UFUNCTION(Exec)
+	void MarsAuditDoors();
+
+	/** MarsAuditProps - build every prop kind and list parts that touch nothing else (floating pieces) (testing). */
+	UFUNCTION(Exec)
+	void MarsAuditProps();
+
+	/**
+	 * MarsPick <screen x> <screen y> - list every visible mesh the view ray through that pixel passes (nearest first,
+	 * within 8 m), collision or not: which actor / part / mesh is that thing on screen (testing).
+	 */
+	UFUNCTION(Exec)
+	void MarsPick(float ScreenX, float ScreenY);
+	void UpdateDevRoute(float DeltaTime);
+	TArray<FVector> DevRoute;
+	TArray<bool> DevRouteCrouch;
+	TArray<bool> DevRouteNeedZ;
+	TArray<bool> DevRouteUse;
+	float DevRouteWait = 0.0f;
+	bool bDevRouteAimRetried = false;
+	float DevRouteUseYaw = 0.0f;
+	bool bDevRoutePendingUse = false;
+	/** Module whose name contains Part, preferring the shortest such name ("V-2" = the chute, not "V-2 (UPPER)"). */
+	class AMarsBaseModule* FindModuleByName(const FString& Part) const;
+	FTransform DevRouteXf;
+	int32 DevRouteIdx = INDEX_NONE;
+	float DevRouteStall = 0.0f;
+	float DevRouteBest = 0.0f;
 
 	/** MarsVentAmbush - crouch in the maintenance shaft by the first hatch and start the phantom ambush (testing). */
 	UFUNCTION(Exec)
@@ -320,6 +372,26 @@ public:
 	UFUNCTION(Exec)
 	void MarsMorale(const FString& Trigger);
 
+	/** MarsDisturb [kind] - the base director runs a disturbance now (0 reroute, 1 stutter, 2 sounds, 3 shift, 4 hatch; -1 its own pick). */
+	UFUNCTION(Exec)
+	void MarsDisturb(int32 Kind = -1);
+
+	/** MarsTension - logs the base director and claustrophobia state (testing). */
+	UFUNCTION(Exec)
+	void MarsTension();
+
+	/** MarsPause - open / close the pause menu (screenshots of the mission log: add -AutoMissionLog). */
+	UFUNCTION(Exec)
+	void MarsPause();
+
+	/** MarsDrop <cm> - lift the crew member straight up and let go: landing weight test (logs the impact). */
+	UFUNCTION(Exec)
+	void MarsDrop(float HeightCm);
+
+	/** MarsDoseSpike <mSv/h> - add a hazard dose rate (0 clears it): radiation spike / interrupt-guard test. */
+	UFUNCTION(Exec)
+	void MarsDoseSpike(float MsvPerHour);
+
 	UFUNCTION(BlueprintCallable, Category = "Mars Character")
 	void AddHazardDoseRate(float DeltaMsvPerHour) { HazardDoseRateMsvPerHour = FMath::Max(HazardDoseRateMsvPerHour + DeltaMsvPerHour, 0.0f); }
 
@@ -348,6 +420,9 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UHallucinationDirectorComponent> HallucinationDirector;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UMarsClaustrophobiaComponent> Claustrophobia;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<URetroPostProcessComponent> RetroPostProcess;
@@ -394,6 +469,16 @@ protected:
 	/** Ladder climbing: entering an AMarsLadder volume switches to climbing (W up, S down, over the top at the landing). */
 	void UpdateLadder();
 	TWeakObjectPtr<class AMarsLadder> ActiveLadder;
+	/** Got on at the top landing: W takes you down (and S back up), so W never bounces you back onto the landing. */
+	bool bLadderFromTop = false;
+	/** Let go / stepped off at the foot: the ladder will not take you again until W is released or you walk away. */
+	bool bLadderNeedExit = false;
+	bool bLadderNeedRelease = false;
+	float LadderLetGo = 0.0f;
+	/** The ladder whose climb zone you are standing in (if any). */
+	TWeakObjectPtr<class AMarsLadder> LadderNearby;
+	void GrabLadder(class AMarsLadder* Ladder, bool bFromTop);
+	void LeaveLadder();
 	TWeakObjectPtr<AMarsBaseModule> LastHintModule;
 	void MoveRight(float Value);
 	void OnInteractPressed();
@@ -465,6 +550,17 @@ private:
 	float BobTime = 0.0f;
 	float BobBlend = 0.0f;
 	float EyeHeight = 68.0f;
+	/** Footfalls so far (odd/even = which foot) and the current stride length: the head-bob is phase-locked to them. */
+	int32 StepCount = 0;
+	float StrideNow = 130.0f;
+	/** Camera-only spring (cm down, degrees of nod) for footfall weight, landings and interaction nudges. */
+	float ImpulseDown = 0.0f, ImpulseDownVel = 0.0f;
+	float ImpulseNod = 0.0f, ImpulseNodVel = 0.0f;
+	/** Seconds since the last landing (a hop on a stair edge must not stack two thuds). */
+	float SinceLanded = 10.0f;
+	float FocusAge = 0.0f;
+	float InteractFlash = 0.0f;
+	float LadderRung = 0.0f;
 	float ColdExposureSeconds = 0.0f;
 	float SleepTime = -1.0f;
 	bool bSleepApplied = false;

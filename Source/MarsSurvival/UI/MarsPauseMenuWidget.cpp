@@ -24,8 +24,8 @@ namespace
 {
 	const TCHAR* Label(int32 Item)
 	{
-		static const TCHAR* Names[] = { TEXT("RESUME"), TEXT("LOAD LAST SAVE"), TEXT("SETTINGS & CONTROLS"), TEXT("RESTART MISSION"), TEXT("QUIT TO MAIN MENU"), TEXT("QUIT TO DESKTOP"), TEXT("CONTINUE - FREE ROAM"), TEXT("PERSONNEL FILE") };
-		return Names[FMath::Clamp(Item, 0, 7)];
+		static const TCHAR* Names[] = { TEXT("RESUME"), TEXT("LOAD LAST SAVE"), TEXT("SETTINGS & CONTROLS"), TEXT("RESTART MISSION"), TEXT("QUIT TO MAIN MENU"), TEXT("QUIT TO DESKTOP"), TEXT("CONTINUE - FREE ROAM"), TEXT("PERSONNEL FILE"), TEXT("MISSION LOG") };
+		return Names[FMath::Clamp(Item, 0, 8)];
 	}
 
 	FString Clock(float Seconds)
@@ -41,6 +41,7 @@ void UMarsPauseMenuWidget::NativeConstruct()
 	SetIsFocusable(true);
 	SetVisibility(ESlateVisibility::Visible);
 	bShowPersonnel = FParse::Param(FCommandLine::Get(), TEXT("AutoPersonnel")); // dev capture
+	bShowLog = FParse::Param(FCommandLine::Get(), TEXT("AutoMissionLog"));     // dev capture
 }
 
 void UMarsPauseMenuWidget::Setup(bool bInMissionOver)
@@ -61,6 +62,7 @@ void UMarsPauseMenuWidget::Setup(bool bInMissionOver)
 		Items.Add(EItem::Load);
 		SaveInfo = FString::Printf(TEXT("%s  //  %s  //  %s"), *Save->Label, *Save->LocationName, *Save->Timestamp.ToString(TEXT("%H:%M:%S")));
 	}
+	Items.Add(EItem::MissionLog);
 	Items.Add(EItem::Settings);
 	Items.Add(EItem::Personnel);
 	Items.Add(EItem::Restart);
@@ -120,7 +122,8 @@ void UMarsPauseMenuWidget::Activate(int32 Index)
 	case EItem::QuitMenu:    OnAction.Broadcast(EMarsPauseAction::QuitToMenu); break;
 	case EItem::QuitDesktop: OnAction.Broadcast(EMarsPauseAction::QuitToDesktop); break;
 	case EItem::FreeRoam:    OnAction.Broadcast(EMarsPauseAction::ContinueFreeRoam); break;
-	case EItem::Personnel:   bShowPersonnel = !bShowPersonnel; break;
+	case EItem::Personnel:   bShowPersonnel = !bShowPersonnel; bShowLog = false; break;
+	case EItem::MissionLog:  bShowLog = !bShowLog; bShowPersonnel = false; LogScroll = 0; break;
 	}
 }
 
@@ -140,7 +143,11 @@ FReply UMarsPauseMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const 
 	const int32 N = Items.Num();
 	if (Key == EKeys::Escape)
 	{
-		if (bShowPersonnel)
+		if (bShowLog)
+		{
+			bShowLog = false;
+		}
+		else if (bShowPersonnel)
 		{
 			bShowPersonnel = false;
 		}
@@ -151,6 +158,23 @@ FReply UMarsPauseMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const 
 		else if (!bMissionOver)
 		{
 			OnAction.Broadcast(EMarsPauseAction::Resume);
+		}
+		return FReply::Handled();
+	}
+	if (bShowLog)
+	{
+		if (Key == EKeys::Enter || Key == EKeys::E)
+		{
+			bShowLog = false;
+			Beep(1.0f);
+		}
+		else if (Key == EKeys::Up || Key == EKeys::W)
+		{
+			LogScroll = FMath::Min(LogScroll + 3, LogMaxScroll);
+		}
+		else if (Key == EKeys::Down || Key == EKeys::S)
+		{
+			LogScroll = FMath::Max(LogScroll - 3, 0);
 		}
 		return FReply::Handled();
 	}
@@ -225,6 +249,11 @@ FReply UMarsPauseMenuWidget::NativeOnMouseMove(const FGeometry& InGeometry, cons
 
 FReply UMarsPauseMenuWidget::NativeOnMouseWheel(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
+	if (bShowLog && !Settings.IsOpen())
+	{
+		LogScroll = FMath::Clamp(LogScroll + FMath::RoundToInt(InMouseEvent.GetWheelDelta() * 3.0f), 0, LogMaxScroll);
+		return FReply::Handled();
+	}
 	Settings.OnMouseWheel(InMouseEvent.GetWheelDelta());
 	return FReply::Handled();
 }
@@ -420,6 +449,84 @@ void UMarsPauseMenuWidget::PaintPersonnel(FSlateWindowElementList& Out, int32 La
 	Text(Out, Layer + 2, Geo, TEXT("ESC / ENTER  CLOSE FILE"), FVector2D(Pos.X + 22.0f, Pos.Y + PanelSize.Y - 28.0f), Mono(8, 160), AmberDim * 1.6f);
 }
 
+void UMarsPauseMenuWidget::PaintMissionLog(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2D& Pos, const FVector2D& PanelSize) const
+{
+	using namespace MarsUI;
+	Box(Out, Layer, Geo, Pos, PanelSize, FLinearColor(0.01f, 0.014f, 0.012f, 0.92f));
+	Frame(Out, Layer + 1, Geo, Pos, PanelSize, AmberDim * 1.3f);
+	Text(Out, Layer + 2, Geo, TEXT("MISSION LOG  //  ARES-IV  //  DR D. MILLER"), Pos + FVector2D(22, 18), Mono(15, 260), Amber);
+
+	const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
+	const TArray<FString> Entries = Story ? Story->GetMissionLog() : TArray<FString>();
+
+	// Wrap every entry to the panel (hanging indent), then show the newest rows; W/S or the wheel scrolls back.
+	const FSlateFontInfo EntryFont = Mono(10, 40);
+	const FSlateFontInfo HeadFont = Mono(10, 220);
+	const float WrapW = PanelSize.X - 64.0f;
+	struct FRow { FString Line; int32 Kind; };   // 0 heading, 1 done, 2 current, 3 record
+	TArray<FRow> Rows;
+	for (const FString& E : Entries)
+	{
+		if (E.StartsWith(TEXT("#")))
+		{
+			Rows.Add({ E.Mid(1), 0 });
+			continue;
+		}
+		const int32 Kind = E.StartsWith(TEXT("[>]")) ? 2 : (E.StartsWith(TEXT("[x]")) ? 1 : 3);
+		TArray<FString> Words;
+		E.ParseIntoArray(Words, TEXT(" "));
+		FString Line;
+		for (const FString& W : Words)
+		{
+			const FString Try = Line.IsEmpty() ? W : Line + TEXT(" ") + W;
+			if (!Line.IsEmpty() && Measure(Try, EntryFont).X > WrapW)
+			{
+				Rows.Add({ Line, Kind });
+				Line = TEXT("    ") + W;
+			}
+			else
+			{
+				Line = Try;
+			}
+		}
+		if (!Line.IsEmpty())
+		{
+			Rows.Add({ Line, Kind });
+		}
+	}
+
+	const float RowH = 17.0f;
+	const float Top = Pos.Y + 58.0f;
+	const float Bottom = Pos.Y + PanelSize.Y - 40.0f;
+	const int32 Visible = FMath::Max(1, FMath::FloorToInt((Bottom - Top) / RowH));
+	LogMaxScroll = FMath::Max(0, Rows.Num() - Visible);
+	const int32 Scroll = FMath::Clamp(LogScroll, 0, LogMaxScroll);
+	const int32 First = FMath::Max(0, Rows.Num() - Visible - Scroll);
+	float Y = Top;
+	for (int32 i = First; i < Rows.Num() && i < First + Visible; ++i)
+	{
+		const FRow& R = Rows[i];
+		const FLinearColor Col = R.Kind == 0 ? Amber : R.Kind == 2 ? Cyan : R.Kind == 1 ? FLinearColor(0.6f, 0.68f, 0.6f) : FLinearColor(0.85f, 0.88f, 0.82f);
+		Text(Out, Layer + 2, Geo, R.Line, FVector2D(Pos.X + (R.Kind == 0 ? 22.0f : 32.0f), Y), R.Kind == 0 ? HeadFont : EntryFont, Col);
+		Y += RowH;
+	}
+	if (Rows.Num() == 0)
+	{
+		Text(Out, Layer + 2, Geo, TEXT("NO ENTRIES YET"), FVector2D(Pos.X + 32.0f, Top), EntryFont, AmberDim * 1.6f);
+	}
+	if (LogMaxScroll > 0)
+	{
+		// Scroll bar on the right edge (thumb at the bottom = newest entries).
+		const float TrackH = Bottom - Top;
+		const float ThumbH = FMath::Max(TrackH * Visible / static_cast<float>(Rows.Num()), 18.0f);
+		const float ThumbY = Top + (TrackH - ThumbH) * (1.0f - Scroll / static_cast<float>(LogMaxScroll));
+		Box(Out, Layer + 2, Geo, FVector2D(Pos.X + PanelSize.X - 14.0f, Top), FVector2D(3.0f, TrackH), FLinearColor(AmberDim.R, AmberDim.G, AmberDim.B, 0.5f));
+		Box(Out, Layer + 3, Geo, FVector2D(Pos.X + PanelSize.X - 15.0f, ThumbY), FVector2D(5.0f, ThumbH), Amber);
+	}
+	Text(Out, Layer + 2, Geo, LogMaxScroll > 0 ? TEXT("ESC / ENTER  CLOSE LOG     W/S  WHEEL  SCROLL") : TEXT("ESC / ENTER  CLOSE LOG"),
+		FVector2D(Pos.X + 22.0f, Pos.Y + PanelSize.Y - 28.0f), Mono(8, 160), AmberDim * 1.6f);
+}
+
 int32 UMarsPauseMenuWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Geo, const FSlateRect& MyCullingRect,
 	FSlateWindowElementList& Out, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
 {
@@ -464,7 +571,12 @@ int32 UMarsPauseMenuWidget::NativePaint(const FPaintArgs& Args, const FGeometry&
 		Text(Out, LayerId + 2, Geo, FString::Printf(TEXT("%s%s"), bSel ? TEXT("> ") : TEXT("  "), *L), P, Mono(15, 220), Col);
 	}
 
-	if (bShowPersonnel)
+	if (bShowLog)
+	{
+		const FVector2D FileSize(FMath::Min(Size.X * 0.56f, 860.0f), Size.Y * 0.74f);
+		PaintMissionLog(Out, LayerId + 3, Geo, FVector2D(Size.X * 0.95f - FileSize.X, Size.Y * 0.10f), FileSize);
+	}
+	else if (bShowPersonnel)
 	{
 		const FVector2D FileSize(FMath::Min(Size.X * 0.56f, 860.0f), Size.Y * 0.74f);
 		PaintPersonnel(Out, LayerId + 3, Geo, FVector2D(Size.X * 0.95f - FileSize.X, Size.Y * 0.10f), FileSize);

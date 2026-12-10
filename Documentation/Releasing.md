@@ -1,13 +1,17 @@
 # Releasing a Windows build
 
-Three scripts cover the whole path from source to a download link:
+A handful of scripts cover the whole path from source to a download link:
 
 | Step | Script | Output |
 |---|---|---|
 | 1. Package | `Scripts\Package-Windows.ps1` | `Release\ARES-IV\`, `ARES-IV-Win64.zip`, `SHA256SUMS.txt`, `release-info.json` |
 | 2. Test | by hand, checklist below | |
-| 3. Publish | `Scripts\Publish-Release.ps1` | A GitHub Release with the zip and checksum, plus direct links |
-| (media) | `Scripts\Capture-Media.ps1` | Fresh screenshots and GIFs in `Documentation\media\` |
+| 3. Torrent | `Scripts\New-Torrent.ps1` | `ARES-IV-Win64.torrent` (web-seeded from the release) and `MAGNET.txt` |
+| 4. Publish | `Scripts\Publish-Release.ps1` | A GitHub Release with the zip, checksum, torrent, magnet link and extra files, plus direct links |
+| (media) | `Scripts\Capture-Media.ps1` | Fresh screenshots and GIFs in `Documentation\media\`, 24 fps clips in `Saved\MediaClips\` |
+| (teaser) | `Scripts\Build-Trailer.ps1` | `gameplay-demo.gif`, `trailer-thumbnail.jpg` and `Release\ARES-VI-Teaser.mp4` |
+
+Package from a clean `git worktree` of the pushed commit, so nothing uncommitted ends up in the build.
 
 Other channels (mirrors, torrent) are covered in [Distribution.md](Distribution.md).
 
@@ -59,10 +63,18 @@ Test the **zip**, not your working folder. Extract it somewhere new, ideally on 
 - [ ] Hallucinations and phantoms appear, shooting one leaves a hull breach, and the weld gun seals it (the `MarsSetStage` console command doesn't exist in Shipping builds, so test it in a Development build)
 - [ ] No missing-DLL errors (if there are, ship the bundled `UEPrereqSetup_x64.exe`, which `-prereqs` already includes)
 
-## 3. Publish on GitHub
+## 3. Torrent
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File Scripts\Publish-Release.ps1 -Tag v0.2.0 -Title "ARES-VI Playable Demo v0.2.0" -FullRelease
+powershell -ExecutionPolicy Bypass -File Scripts\New-Torrent.ps1 -Tag v0.2.1
+```
+
+Run it on the final zip. Details: [Distribution.md](Distribution.md#3-torrent--magnet).
+
+## 4. Publish on GitHub
+
+```powershell
+powershell -ExecutionPolicy Bypass -File Scripts\Publish-Release.ps1 -Tag v0.2.1 -Title "ARES-VI v0.2.1" -NotesFile Release\notes.md -FullRelease -ExtraAssets Release\ARES-VI-Teaser.mp4
 ```
 
 | Option | Notes |
@@ -72,8 +84,9 @@ powershell -ExecutionPolicy Bypass -File Scripts\Publish-Release.ps1 -Tag v0.2.0
 | `-NotesFile` | Markdown file for the release notes. Default: generated download steps, version, commit and SHA-256 |
 | `-FullRelease` | Publish as a normal release. Without it the release is a pre-release, which GitHub's `/releases/latest/...` links skip |
 | `-Draft` | Create it as a draft you publish by hand |
+| `-ExtraAssets` | More files to attach, for example the teaser video |
 
-The script uploads `ARES-IV-Win64.zip` and `SHA256SUMS.txt`, replacing older uploads with the same name, so you can rerun it after a rebuild. It authenticates with `GITHUB_TOKEN` if set, otherwise with the GitHub login Git already stores on this PC, and never prints the token.
+The script uploads `ARES-IV-Win64.zip` and `SHA256SUMS.txt`, plus `ARES-IV-Win64.torrent` and `MAGNET.txt` when they exist and anything passed with `-ExtraAssets`. It replaces older uploads with the same name, so you can rerun it after a rebuild. It authenticates with `GITHUB_TOKEN` if set, otherwise with the GitHub login Git already stores on this PC, and never prints the token.
 
 The README's download button uses `https://github.com/Lit4alrt7/ARES-VI/releases/latest/download/ARES-IV-Win64.zip`, which always resolves to the newest full release.
 

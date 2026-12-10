@@ -137,6 +137,13 @@ public:
 	void StartFreeRoam();
 	FString GetFreeRoamOrder() const;
 
+	/**
+	 * The pause-menu mission log, one line per entry: objectives done so far grouped by Sol (routine and sleep beats
+	 * left out), the current one, the expedition record (rover, wreck sites, samples) and what was recovered
+	 * (data / audio logs, personal items). Header lines start with "#".
+	 */
+	TArray<FString> GetMissionLog() const;
+
 	/** A.R.I.A.'s story lines for every beat completed so far (rebuilt from progress, so it survives save/load). */
 	TArray<FString> GetStoryLinesSoFar() const;
 

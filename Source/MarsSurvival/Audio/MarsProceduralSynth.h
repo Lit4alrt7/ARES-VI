@@ -36,7 +36,13 @@ enum class EMarsSynthEvent : uint8
 	BreachWhistle,
 	BreachAlarm,
 	HydraulicSqueak,
-	DrillGrind
+	DrillGrind,
+	/** Suited landing: both boots, then the suit settling on its hip bearings. Param = surface (as Footstep). */
+	LandingThud,
+	/** Panel hardware: Param 0 = toggle switch, 1 = heavy lever or latch, 2 = push button. */
+	SwitchClick,
+	/** A sheet of paper unfolded or turned over in gloved hands. */
+	PaperRustle
 };
 
 /** One unit of A.R.I.A.'s synthetic speech. */

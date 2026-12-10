@@ -317,7 +317,10 @@ void AMarsCctvBank::Tick(float DeltaTime)
 		return; // feeds freeze when nobody watches (and cost nothing)
 	}
 
-	// The feed on the full-screen monitor runs at ~15 fps; the wall monitors round-robin at a few fps.
+	// The feed on the full-screen monitor runs at ~15 fps; the wall monitors round-robin at a few fps. Never two
+	// scene captures in one frame (that frame would take twice as long: a visible hitch every few frames); a wall
+	// monitor that loses the race simply waits for the next frame.
+	bool bCapturedThisFrame = false;
 	if (Captures.IsValidIndex(FullscreenFeed))
 	{
 		FullscreenTimer -= DeltaTime;
@@ -327,11 +330,12 @@ void AMarsCctvBank::Tick(float DeltaTime)
 			if (Captures[FullscreenFeed])
 			{
 				Captures[FullscreenFeed]->CaptureScene();
+				bCapturedThisFrame = true;
 			}
 		}
 	}
 	CaptureTimer -= DeltaTime;
-	if (CaptureTimer <= 0.0f)
+	if (CaptureTimer <= 0.0f && !bCapturedThisFrame)
 	{
 		CaptureTimer = Captures.IsValidIndex(FullscreenFeed) ? 0.25f : 0.06f;
 		NextCapture = (NextCapture + 1) % Captures.Num();

@@ -46,11 +46,11 @@ Not yet. It's the next story update; see [Lore & Story](01-Lore-and-Story.md). T
 ## Known issues
 
 ### The story won't continue on Sol 6
-**v0.2.0 only.** The objective "Drive west to the KESTREL crash site" can't be completed, because this build's map was saved before the wreck sites were placed. Sols 1–5 play normally, and the station keeps running if you want to explore. The next build fixes it.
+**Fixed in v0.2.1.** In v0.2.0 the objective "Drive west to the KESTREL crash site" couldn't be completed, because that build's map was saved before the wreck sites were placed. Download the newest release; the wreck sites are in its map.
 
 ### Other notes
-- **Full campaign not yet playtested end to end.** Pacing reports are very welcome.
-- **Saves from builds before the 12-Sol campaign** won't resume in the right place. Start a new game.
+- **Full campaign not yet playtested end to end.** Pacing reports are very welcome, and so are notes from inside the MERIDIAN and TETHYS wrecks.
+- **Saves from v0.2.0** load, but for the cleanest run start a new game: the station has new furniture (keepsakes in SEC-07 and the Med-Bay).
 - **Release builds write no log files.** If something goes wrong, the crash folder (below) is what helps.
 
 ## Performance

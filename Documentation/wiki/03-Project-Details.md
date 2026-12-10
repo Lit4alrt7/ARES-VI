@@ -10,10 +10,10 @@ What ARES-VI is made of, how big it is, and how the parts talk to each other.
 |---|---|
 | Genre | First-person hard sci-fi survival horror |
 | Engine | Unreal Engine 5.3, one C++ runtime module (`MarsSurvival`) |
-| Code size | 177 C++ files, about 47,000 lines (v0.2.0) |
+| Code size | 183 C++ files, about 56,000 lines (v0.2.1) |
 | Platform | Windows 10/11, 64-bit |
 | Campaign | 12 Sols in four acts, designed for about eight hours, then free roam |
-| Download | 182 MB zip, about 0.3 GB unpacked (v0.2.0) |
+| Download | {{DLSIZE}} |
 | Look | PS1-era on purpose: vertex jitter, affine texture warp, Bayer dither, CRT scanlines |
 | Audio | Synthesised in real time; A.R.I.A. speaks through the Windows speech API |
 
@@ -30,7 +30,7 @@ Almost nothing in the game is a hand-made asset. The station modules and their m
 | Escalation | Each act raises symptom intensity, the creature's pressure and how often storms hit |
 | Choices | The RTG routing on Sol 9, taking the serum, A.R.I.A.'s humour setting. Together they shape a nine-page epilogue |
 | After the end | Free roam: the station keeps running, A.R.I.A. rotates standing orders every 10 minutes, storms and the creature stay active |
-| Next | The story update (the Caracas family storyline and the guilt-voiced creature) and the wreck sites in the map. See the [roadmap](https://github.com/Lit4alrt7/ARES-VI/blob/main/Documentation/Project-Roadmap.md) |
+| Next | The story update: the Caracas family storyline and the guilt-voiced creature. See the [roadmap](https://github.com/Lit4alrt7/ARES-VI/blob/main/Documentation/Project-Roadmap.md) |
 
 Time runs at 60× (one real second is one station minute). Simulation rates in code are per game hour, converted through `MarsTime`.
 

@@ -16,6 +16,7 @@
 #include "AI/AriaSubsystem.h"
 #include "Stations/MarsCctvBank.h"
 #include "World/MarsRadiationSystem.h"
+#include "Core/MarsDirector.h"
 #include "World/MarsWreck.h"
 #include "Engine/World.h"
 
@@ -190,6 +191,11 @@ float UHallucinationDirectorComponent::ComputeThreat(bool& bOutInWreck) const
 		Threat = FMath::Max(Threat, Rad->GetStress01() * 0.8f);
 	}
 	Threat = FMath::Max(Threat, Bio->PanicLevel * 0.5f);
+	// The base itself: a room you have settled into, or one that just went wrong around you, draws it closer.
+	if (const UMarsDirector* Base = UMarsDirector::Get(this))
+	{
+		Threat = FMath::Max(Threat, Base->GetTension01() * 0.55f);
+	}
 	if (AMarsWreck::FindWreckAt(this, C->GetActorLocation()))
 	{
 		bOutInWreck = true;
@@ -722,7 +728,24 @@ void UHallucinationDirectorComponent::PlayAudioPhantom(EPhantomType Type, float 
 	case EPhantomType::Footsteps:     Caption(TEXT("[footsteps behind you]")); break;
 	case EPhantomType::HullKnocking:  Caption(TEXT("[slow knocks on the outer hull]")); break;
 	case EPhantomType::MetalScraping: Caption(TEXT("[metal scraping behind the bulkhead]")); break;
-	case EPhantomType::Whisper:       Caption(TEXT("[someone whispers your name]")); break;
+	case EPhantomType::Whisper:
+	{
+		// The voice is his own guilt: the greenhouse heating plant, the winter he was sixteen. It starts with his
+		// name and, as the disease deepens, finds its way back to the fire.
+		static const TCHAR* const Whispers[] =
+		{
+			TEXT("[someone whispers your name]"),
+			TEXT("[a whisper, close: \"Davey...\"]"),
+			TEXT("[a whisper in your father's voice: \"check the heaters, son\"]"),
+			TEXT("[a whisper: \"you smelled the smoke first\"]"),
+			TEXT("[a whisper: \"you saved the crop\"]"),
+			TEXT("[your father, very quietly: \"it's warm in here, Davey\"]"),
+		};
+		const int32 Stage = Character->GetBiometrics() ? Character->GetBiometrics()->GetStageIndex() : 0;
+		const int32 Count = FMath::Clamp(2 + Stage, 2, static_cast<int32>(UE_ARRAY_COUNT(Whispers)));
+		Caption(Whispers[FMath::RandRange(0, Count - 1)]);
+		break;
+	}
 	case EPhantomType::RadioVoice:    Caption(TEXT("[radio: \"...let us in...\"]")); break;
 	default: break;
 	}

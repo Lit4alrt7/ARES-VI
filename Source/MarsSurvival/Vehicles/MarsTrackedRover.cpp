@@ -16,6 +16,7 @@
 #include "World/MarsTerrainGenerator.h"
 #include "World/RoverTaskSite.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/BoxComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/PointLightComponent.h"
@@ -995,6 +996,11 @@ void AMarsTrackedRover::Board(AMarsCharacter* Character)
 	Character->SetActorRelativeLocation(FVector(150.0f, -42.0f, 210.0f));
 	PC->Possess(this);
 	PC->SetControlRotation(FRotator(0.0f, Yaw, 0.0f));
+	// Climbing through the hatch: a blink instead of a hard cut to the chase camera.
+	if (PC->PlayerCameraManager)
+	{
+		PC->PlayerCameraManager->StartCameraFade(1.0f, 0.0f, 0.45f, FLinearColor::Black, false, false);
+	}
 	CameraPitch = -14.0f;
 	CameraYawOffset = 0.0f;
 	bCockpitView = FParse::Param(FCommandLine::Get(), TEXT("AutoCab"));
@@ -1040,6 +1046,14 @@ bool AMarsTrackedRover::TryExit()
 	Character->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	PC->Possess(Character);
 	PC->SetControlRotation(FRotator(0.0f, Yaw - 90.0f, 0.0f));
+	// Glide from the rover camera down to your eyes beside the hatch rather than cutting.
+	PC->SetViewTarget(this);
+	PC->SetViewTargetWithBlend(Character, 0.5f, VTBlend_EaseInOut, 2.0f, false);
+	if (UMarsAudioManager* Audio = Character->GetAudioManager())
+	{
+		Audio->PlaySwitchClick(1);
+		Audio->PlayAirlockHiss(GetActorLocation(), 0.8f);
+	}
 	if (GetCargoCount() > 0)
 	{
 		Character->ShowNotification(FText::FromString(TEXT("CARGO IS IN THE REAR BAY - WALK TO THE BACK OF THE ROVER AND PRESS E AT THE HATCH")), 4.0f);

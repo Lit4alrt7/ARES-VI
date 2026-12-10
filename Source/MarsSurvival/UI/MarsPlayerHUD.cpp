@@ -95,6 +95,10 @@ FLinearColor UMarsPlayerHUD::StatusColor(int32 Status, float InTime)
 
 namespace
 {
+	/** On foot outside: rows of beacon labels under the visor's compass strip (the A.R.I.A. subtitle sits below them). */
+	constexpr int32 BeaconLabelRows = 3;
+	constexpr float BeaconLabelRowH = 12.0f;
+
 	bool IconMask(int32 Icon, float U, float V)
 	{
 		const float X = U - 0.5f, Y = V - 0.5f;
@@ -467,7 +471,28 @@ void UMarsPlayerHUD::PaintCenter(FSlateWindowElementList& Out, int32 Layer, cons
 	const FText Prompt = C->GetFocusPrompt();
 	if (!Prompt.IsEmpty())
 	{
-		MarsUI::TextCentered(Out, Layer, Geo, Prompt.ToString(), FVector2D(Mid.X, Y), PromptFont, FLinearColor::White);
+		// Focus brackets: four amber corners snap in around the crosshair when something usable is under it and
+		// flash white on a press - you always know what E will touch.
+		const float In = FMath::Clamp(C->GetFocusAge() / 0.14f, 0.0f, 1.0f);
+		const float Flash = C->GetInteractFlash();
+		const float R = FMath::Lerp(26.0f, 11.0f, 1.0f - FMath::Square(1.0f - In)) + Flash * 3.0f;
+		const float Arm = 5.0f;
+		const FLinearColor BracketCol = FMath::Lerp(MarsUI::Amber * FLinearColor(1, 1, 1, 0.45f + 0.5f * In), FLinearColor::White, Flash);
+		for (int32 k = 0; k < 4; ++k)
+		{
+			const float Sx = (k & 1) ? 1.0f : -1.0f;
+			const float Sy = (k & 2) ? 1.0f : -1.0f;
+			const FVector2D Corner = Mid + FVector2D(Sx * R, Sy * R);
+			MarsUI::Box(Out, Layer, Geo, FVector2D(Sx > 0.0f ? Corner.X - Arm : Corner.X, Corner.Y - 0.75f), FVector2D(Arm, 1.5f), BracketCol);
+			MarsUI::Box(Out, Layer, Geo, FVector2D(Corner.X - 0.75f, Sy > 0.0f ? Corner.Y - Arm : Corner.Y), FVector2D(1.5f, Arm), BracketCol);
+		}
+		// Dark strip behind the prompt (white walls).
+		const FString PromptStr = Prompt.ToString();
+		const FVector2D PSz = MarsUI::Measure(PromptStr, PromptFont);
+		const float PW = FMath::Min(PSz.X + 20.0f, Size.X - 20.0f);
+		Y = Mid.Y + 32.0f;
+		MarsUI::Box(Out, Layer, Geo, FVector2D(Mid.X - PW * 0.5f, Y - 2.0f), FVector2D(PW, PSz.Y + 4.0f), FLinearColor(0.0f, 0.0f, 0.0f, 0.5f * In));
+		MarsUI::TextCentered(Out, Layer + 1, Geo, PromptStr, FVector2D(Mid.X, Y), PromptFont, FLinearColor(1.0f, 1.0f, 1.0f, 0.35f + 0.65f * In));
 		Y += 22.0f;
 	}
 
@@ -475,8 +500,13 @@ void UMarsPlayerHUD::PaintCenter(FSlateWindowElementList& Out, int32 Layer, cons
 	for (const FMarsNotification& N : C->GetNotifications())
 	{
 		const float Alpha = FMath::Clamp(N.RemainingSeconds, 0.0f, 1.0f);
-		MarsUI::TextCentered(Out, Layer, Geo, N.Text.ToString(), FVector2D(Mid.X, Y), MarsUI::Mono(11, 90), FLinearColor(1.0f, 0.88f, 0.65f, Alpha));
-		Y += 18.0f;
+		const FString Line = N.Text.ToString();
+		// Dark strip behind each line: the station walls are near-white and the text used to vanish into them.
+		const FVector2D TextSz = MarsUI::Measure(Line, MarsUI::Mono(11, 90));
+		const float StripW = FMath::Min(TextSz.X + 24.0f, Size.X - 20.0f);
+		MarsUI::Box(Out, Layer, Geo, FVector2D(Mid.X - StripW * 0.5f, Y - 1.0f), FVector2D(StripW, TextSz.Y + 3.0f), FLinearColor(0.0f, 0.0f, 0.0f, 0.55f * Alpha));
+		MarsUI::TextCentered(Out, Layer + 1, Geo, Line, FVector2D(Mid.X, Y), MarsUI::Mono(11, 90), FLinearColor(1.0f, 0.88f, 0.65f, Alpha));
+		Y += 20.0f;
 	}
 
 	// Terminal read-out panel (scanner, spectrometer...). Text glitches at Stage 3+.
@@ -544,8 +574,16 @@ void UMarsPlayerHUD::PaintVisor(FSlateWindowElementList& Out, int32 Layer, const
 	{
 		return;
 	}
-	MarsUI::Text(Out, Layer, Geo, FString::Printf(TEXT("VISOR  O2 %3.0f %%  //  %3.0f L  /  %.1f MIN LEFT"), O2 * 100.0f, Suit->O2RemainingLiters, Suit->GetO2MinutesRemainingReal()),
-		FVector2D(34.0f, 26.0f), Visor, O2Col);
+	const FString VisorLine = FString::Printf(TEXT("VISOR  O2 %3.0f %%  //  %3.0f L  /  %.1f MIN LEFT"), O2 * 100.0f, Suit->O2RemainingLiters, Suit->GetO2MinutesRemainingReal());
+	MarsUI::Text(Out, Layer, Geo, VisorLine, FVector2D(34.0f, 26.0f), Visor, O2Col);
+	// Radiation shield layer: shown once it has soaked anything up (it saturates in a field; the EVA rack resets it).
+	const float Shield = Suit->GetShield01();
+	if (Shield < 0.98f)
+	{
+		const FLinearColor ShieldCol = Shield < 0.25f ? StatusColor(2, Time) : Shield < 0.5f ? MarsUI::Amber : MarsUI::Cyan;
+		MarsUI::Text(Out, Layer, Geo, FString::Printf(TEXT("//  RAD SHIELD %3.0f %%"), Shield * 100.0f),
+			FVector2D(34.0f + MarsUI::Measure(VisorLine, Visor).X + 12.0f, 26.0f), Visor, ShieldCol);
+	}
 	// Segmented suit O2 bar under the readout.
 	for (int32 i = 0; i < 20; ++i)
 	{
@@ -565,6 +603,8 @@ void UMarsPlayerHUD::PaintVisor(FSlateWindowElementList& Out, int32 Layer, const
 		const float SX = Size.X * 0.5f - StripW * 0.5f;
 		const float SY = 54.0f;
 		MarsUI::Box(Out, Layer, Geo, FVector2D(SX, SY), FVector2D(StripW, 1.0f), MarsUI::Cyan * 0.5f);
+		struct FBeaconMark { float BX; float DistM; FString Label; };
+		TArray<FBeaconMark> Marks;
 		for (const ASurfaceBeacon* Beacon : C->GetKnownBeacons())
 		{
 			if (!Beacon || !Beacon->IsActive())
@@ -581,9 +621,34 @@ void UMarsPlayerHUD::PaintVisor(FSlateWindowElementList& Out, int32 Layer, const
 			{
 				continue;
 			}
-			const float BX = SX + StripW * 0.5f + Bearing / 90.0f * StripW * 0.5f;
-			MarsUI::Box(Out, Layer + 1, Geo, FVector2D(BX - 1.0f, SY - 6.0f), FVector2D(2.0f, 12.0f), MarsUI::Cyan);
-			MarsUI::TextCentered(Out, Layer + 1, Geo, FString::Printf(TEXT("%s %.0fm"), *Beacon->BeaconLabel, Delta.Size() / 100.0f), FVector2D(BX, SY + 8.0f), Visor, MarsUI::Cyan);
+			Marks.Add({ SX + StripW * 0.5f + Bearing / 90.0f * StripW * 0.5f, static_cast<float>(Delta.Size() / 100.0f), Beacon->BeaconLabel });
+		}
+		// Nearest first; each label takes the first of three rows where it fits, the rest keep just their tick.
+		Marks.Sort([](const FBeaconMark& A, const FBeaconMark& B) { return A.DistM < B.DistM; });
+		TArray<FVector> Placed; // (left, right, row)
+		for (const FBeaconMark& M : Marks)
+		{
+			MarsUI::Box(Out, Layer + 1, Geo, FVector2D(M.BX - 1.0f, SY - 6.0f), FVector2D(2.0f, 12.0f), MarsUI::Cyan);
+			const FString Label = M.DistM >= 1000.0f ? FString::Printf(TEXT("%s %.1f km"), *M.Label, M.DistM / 1000.0f) : FString::Printf(TEXT("%s %.0f m"), *M.Label, M.DistM);
+			const float HalfW = MarsUI::Measure(Label, Visor).X * 0.5f + 6.0f;
+			int32 Row = 0;
+			for (; Row < BeaconLabelRows; ++Row)
+			{
+				bool bClash = false;
+				for (const FVector& P : Placed)
+				{
+					bClash |= FMath::RoundToInt(P.Z) == Row && M.BX - HalfW < P.Y && M.BX + HalfW > P.X;
+				}
+				if (!bClash)
+				{
+					break;
+				}
+			}
+			if (Row < BeaconLabelRows)
+			{
+				Placed.Add(FVector(M.BX - HalfW, M.BX + HalfW, Row));
+				MarsUI::TextCentered(Out, Layer + 1, Geo, Label, FVector2D(M.BX, SY + 8.0f + Row * BeaconLabelRowH), Visor, MarsUI::Cyan);
+			}
 		}
 	}
 }
@@ -636,8 +701,20 @@ void UMarsPlayerHUD::PaintAria(FSlateWindowElementList& Out, int32 Layer, const 
 		Lines.Add(Line);
 	}
 
-	// In the cockpit the compass strip and its stacked beacon labels own the top of the screen.
-	float Y = Cast<AMarsTrackedRover>(GetOwningPlayerPawn()) ? 118.0f : 70.0f;
+	// In the cockpit the compass strip and its stacked beacon labels own the top of the screen; on foot outside, the
+	// visor's beacon strip (up to BeaconLabelRows rows of labels under it) does.
+	float Y = 70.0f;
+	if (Cast<AMarsTrackedRover>(GetOwningPlayerPawn()))
+	{
+		Y = 118.0f;
+	}
+	else if (const AMarsCharacter* Walker = Cast<AMarsCharacter>(GetOwningPlayerPawn()))
+	{
+		if (!Walker->GetCurrentModule() && Walker->GetSuit() && Walker->GetSuit()->IsHelmetSealed())
+		{
+			Y = 54.0f + 8.0f + BeaconLabelRows * BeaconLabelRowH + 6.0f;
+		}
+	}
 	const FLinearColor Col = MarsUI::Cyan * FLinearColor(1, 1, 1, Aria->IsAwaitingResponse() ? 1.0f : Alpha);
 	MarsUI::TextCentered(Out, Layer, Geo, Aria->IsAwaitingResponse() ? TEXT("A.R.I.A.  [ UPLINK - PROCESSING TELEMETRY ]") : (Last.bOffline ? TEXT("A.R.I.A.  [ LOCAL ]") : TEXT("A.R.I.A.  [ UPLINK ]")),
 		FVector2D(Size.X * 0.5f, Y), MarsUI::Mono(9, 220), Col);
@@ -738,7 +815,8 @@ void UMarsPlayerHUD::PaintReadouts(FSlateWindowElementList& Out, int32 Layer, co
 		{
 			const int32 Status = Lit >= 8 ? 2 : Lit >= 5 ? 1 : 0;
 			const FLinearColor Col = StatusColor(Status, Time);
-			const FVector2D P(Size.X - 250.0f, 26.0f);
+			// Clear of the helmet rim's dark top-right corner (PaintVisor: 1.6 x 16 % of the height in from the edge).
+			const FVector2D P(FMath::Min(Size.X - 250.0f, Size.X - Size.Y * 0.16f * 1.6f - 150.0f), 26.0f);
 			MarsUI::Text(Out, Layer, Geo, FString::Printf(TEXT("RAD %.2f mSv/h"), Rate), P, MarsUI::Mono(10, 160), Col);
 			for (int32 i = 0; i < 10; ++i)
 			{
@@ -996,7 +1074,7 @@ void UMarsPlayerHUD::PaintCockpit(FSlateWindowElementList& Out, int32 Layer, con
 				TextCentered(Out, Layer + 1, Geo, Names[D360 / 45], FVector2D(X, Y0 + 15.0f), Mono(7, 120), Cyan);
 			}
 		}
-		TArray<float> UsedLabelX; // stack labels that would overlap
+		TArray<FVector2D> UsedLabels; // (x, row) of every label drawn: a new one takes the first row free near its x
 		auto Mark = [&](const FVector& Where, const FString& Label, const FLinearColor& Col)
 		{
 			const FVector D = Where - S->GetActorLocation();
@@ -1008,8 +1086,20 @@ void UMarsPlayerHUD::PaintCockpit(FSlateWindowElementList& Out, int32 Layer, con
 				return; // off the strip: just the edge tick (labels only for what is ahead)
 			}
 			int32 Row = 0;
-			for (const float UX : UsedLabelX) { if (FMath::Abs(UX - X) < 80.0f) { ++Row; } }
-			UsedLabelX.Add(X);
+			for (bool bClash = true; bClash && Row < 6; )
+			{
+				bClash = false;
+				for (const FVector2D& U : UsedLabels)
+				{
+					if (FMath::Abs(U.X - X) < 80.0f && FMath::RoundToInt(U.Y) == Row)
+					{
+						bClash = true;
+						++Row;
+						break;
+					}
+				}
+			}
+			UsedLabels.Add(FVector2D(X, Row));
 			TextCentered(Out, Layer + 2, Geo, FString::Printf(TEXT("%s %.1fkm"), *Label, D.Size2D() / 100000.0f), FVector2D(X, Y0 + 34.0f + Row * 10.0f), Mono(7, 100), Col);
 		};
 		for (TActorIterator<ASurfaceBeacon> It(GetWorld()); It; ++It)
@@ -1100,6 +1190,7 @@ void UMarsPlayerHUD::PaintCockpit(FSlateWindowElementList& Out, int32 Layer, con
 		}
 	}
 	Bar(TEXT("MOTOR"), S->GetMotorLoad01(), 84.0f);
+	Bar(TEXT("READINESS"), S->GetReadiness01(), 102.0f); // worn tracks, drill, battery, hull: service it at the bay terminal
 
 	{
 		const FVector2D SP = P0 + FVector2D(590.0f, 30.0f);
@@ -1310,6 +1401,8 @@ void UMarsPlayerHUD::PaintDestinations(FSlateWindowElementList& Out, int32 Layer
 	const AActor* Target = Story->GetObjectiveTarget();
 	const FVector CamLoc = PC->PlayerCameraManager->GetCameraLocation();
 	const FVector CamFwd = PC->PlayerCameraManager->GetCameraRotation().Vector();
+	struct FMarker { FVector2D P; FString Label; float DistM; };
+	TArray<FMarker> Markers;
 	for (TActorIterator<ASurfaceBeacon> It(GetWorld()); It; ++It)
 	{
 		if (!IsNamedBeacon(*It))
@@ -1332,11 +1425,59 @@ void UMarsPlayerHUD::PaintDestinations(FSlateWindowElementList& Out, int32 Layer
 		{
 			continue;
 		}
-		const FLinearColor Col = MarsUI::Amber * FLinearColor(1, 1, 1, 0.85f);
-		TArray<FVector2f> Pts = { FVector2f(P + FVector2D(0, -7)), FVector2f(P + FVector2D(7, 0)), FVector2f(P + FVector2D(0, 7)), FVector2f(P + FVector2D(-7, 0)), FVector2f(P + FVector2D(0, -7)) };
-		FSlateDrawElement::MakeLines(Out, Layer, Geo.ToPaintGeometry(), Pts, ESlateDrawEffect::None, Col, true, 1.5f);
-		MarsUI::TextCentered(Out, Layer, Geo, It->BeaconLabel, P + FVector2D(0, -22), MarsUI::Mono(8, 120), Col);
-		MarsUI::TextCentered(Out, Layer, Geo, DistM >= 1000.0f ? FString::Printf(TEXT("%.1f km"), DistM / 1000.0f) : FString::Printf(TEXT("%.0f m"), DistM), P + FVector2D(0, 10), MarsUI::Mono(7, 120), Col);
+		Markers.Add({ P, It->BeaconLabel, DistM });
+	}
+
+	// Sites that line up on screen share one label stack (nearest first) instead of printing over each other.
+	Markers.Sort([](const FMarker& A, const FMarker& B) { return A.DistM < B.DistM; });
+	TArray<TArray<int32>> Clusters;
+	for (int32 i = 0; i < Markers.Num(); ++i)
+	{
+		bool bJoined = false;
+		for (TArray<int32>& Cl : Clusters)
+		{
+			const FVector2D D = Markers[i].P - Markers[Cl[0]].P;
+			if (FMath::Abs(D.X) < 60.0f && FMath::Abs(D.Y) < 44.0f)
+			{
+				Cl.Add(i);
+				bJoined = true;
+				break;
+			}
+		}
+		if (!bJoined)
+		{
+			Clusters.Add({ i });
+		}
+	}
+	const FLinearColor Col = MarsUI::Amber * FLinearColor(1, 1, 1, 0.85f);
+	auto DistText = [](float M) { return M >= 1000.0f ? FString::Printf(TEXT("%.1f km"), M / 1000.0f) : FString::Printf(TEXT("%.0f m"), M); };
+	for (const TArray<int32>& Cl : Clusters)
+	{
+		for (const int32 i : Cl)
+		{
+			const FVector2D P = Markers[i].P;
+			TArray<FVector2f> Pts = { FVector2f(P + FVector2D(0, -7)), FVector2f(P + FVector2D(7, 0)), FVector2f(P + FVector2D(0, 7)), FVector2f(P + FVector2D(-7, 0)), FVector2f(P + FVector2D(0, -7)) };
+			FSlateDrawElement::MakeLines(Out, Layer, Geo.ToPaintGeometry(), Pts, ESlateDrawEffect::None, Col, true, 1.5f);
+		}
+		const FMarker& Lead = Markers[Cl[0]];
+		if (Cl.Num() == 1)
+		{
+			MarsUI::TextCentered(Out, Layer, Geo, Lead.Label, Lead.P + FVector2D(0, -22), MarsUI::Mono(8, 120), Col);
+			MarsUI::TextCentered(Out, Layer, Geo, DistText(Lead.DistM), Lead.P + FVector2D(0, 10), MarsUI::Mono(7, 120), Col);
+			continue;
+		}
+		// Stack upwards from the nearest site's diamond: "LANDER  640 m" / "ICE-1  820 m".
+		float TopY = Lead.P.Y;
+		for (const int32 i : Cl)
+		{
+			TopY = FMath::Min(TopY, Markers[i].P.Y);
+		}
+		for (int32 k = 0; k < Cl.Num(); ++k)
+		{
+			const FMarker& M = Markers[Cl[k]];
+			MarsUI::TextCentered(Out, Layer, Geo, FString::Printf(TEXT("%s  %s"), *M.Label, *DistText(M.DistM)),
+				FVector2D(Lead.P.X, TopY - 22.0f - 12.0f * (Cl.Num() - 1 - k)), MarsUI::Mono(8, 120), Col);
+		}
 	}
 }
 

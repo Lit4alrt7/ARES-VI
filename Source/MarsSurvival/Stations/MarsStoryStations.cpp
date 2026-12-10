@@ -48,7 +48,7 @@ void AMarsStorageLocker::OnConstruction(const FTransform& Transform)
 void AMarsStorageLocker::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	const float Target = bOpened ? 105.0f : 0.0f;
+	const float Target = AreDoorsOpen() ? 105.0f : 0.0f;
 	if (!FMath::IsNearlyEqual(DoorAngle, Target, 0.5f))
 	{
 		DoorAngle = FMath::FInterpTo(DoorAngle, Target, DeltaTime, 4.0f);
@@ -76,6 +76,7 @@ void AMarsStorageLocker::Interact_Implementation(AMarsCharacter* C)
 	}
 	const bool bFirstOpen = !bOpened;
 	bOpened = true;
+	bShutByBase = false;
 
 	TArray<FString> Taken;
 	for (int32 i = Contents.Num() - 1; i >= 0; --i)
@@ -138,9 +139,10 @@ void AMarsStorageLocker::Interact_Implementation(AMarsCharacter* C)
 
 FText AMarsStorageLocker::GetInteractionPrompt_Implementation(AMarsCharacter* C) const
 {
-	if (!bOpened)
+	if (!AreDoorsOpen())
 	{
-		return FText::FromString(FString::Printf(TEXT("[E] Open %s"), *StationName.ToLower()));
+		const FString Spoken = StationName.ToLower().Replace(TEXT("eva "), TEXT("EVA ")).Replace(TEXT("okafor"), TEXT("Okafor"));
+		return FText::FromString(FString::Printf(TEXT("[E] Open %s"), *Spoken));
 	}
 	if (Contents.Num() > 0)
 	{

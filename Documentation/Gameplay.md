@@ -180,16 +180,77 @@ CAM-01 Airlock · CAM-02 Corridor A (J-2) · CAM-03 Bio-Dome · CAM-04 Engineeri
 
 As the infection worsens, switching cameras can catch the creature: standing still and staring into the lens, or darting across the frame. The motion line still reads NO MOVEMENT DETECTED.
 
+### Two decks
+
+The upper deck holds the Upper Bio-Dome (SEC-08), the Crew Lounge (SEC-09), A.R.I.A.'s core (SEC-10) and the Observation Deck (SEC-11). The roof catwalk is reached through the hatch in the core room, suit only. There are two ways up:
+
+- **Stairwell S-1.** An open-riser steel stair from the lower deck to the upper landing.
+- **Vent chute V-2** (`AMarsLadder`). From junction J-4, open the vent hatch (E), crouch through, and climb the caged ladder: walk into it to grab on, W climbs, S descends, A/D or walking out lets go. At the top, keep holding W to step over onto the upper floor, then open the top hatch into the Upper Bio-Dome. Going down, walk onto the ladder from the top.
+
+### The base turns on you (`UMarsDirector`)
+
+The station never becomes a safe, solved place. The director learns where you settle (time spent per room and how long it has been quiet) and turns that comfort against you, more often and harder as the campaign goes on. Something happens every few minutes: roughly every 7 minutes early on and every 2 minutes in the climax, sooner the more settled you are.
+
+| Disturbance | What happens |
+|---|---|
+| Power reroute | The room you are in stutters and drops to dim amber emergency light for 45–110 s. A.R.I.A. apologises for load balancing… until later Sols, when she says it wasn't her |
+| Light stutter | The lights in the room ahead flicker. No reason is ever given |
+| Sounds in the room | Knocking inside the far wall, scraping behind the end bulkhead, or footsteps on the deck above |
+| Equipment shift | A sample crate you set down is somewhere else in its room when you come back, or a locker you emptied and left open is shut |
+| Hatch jam | A vent hatch you will reach later jams. Manual release, or the long way round |
+
+Nothing happens on Sol 1, during suit training, while you sleep or outdoors. On Sol 2 only the light stutters and moved equipment occur; the rest start with the Isolation act (Sol 3). The same kind rarely happens twice in a row, and nothing fires within 20 s of a creature sighting. Ask A.R.I.A. about it ("the lights went out", "was that you?", "who closed my locker", "I heard footsteps upstairs"): she answers about the event you mean, in the room it happened. A fresh disturbance and a room you trust also raise the creature's pressure once the story has escalated.
+
+### Claustrophobia (`UMarsClaustrophobiaComponent`)
+
+How close the walls and ceiling are is measured all the time. The maintenance duct, the V-2 ladder chute, wreck crawl trunks and the rover cab all count as tight.
+
+- **Dread** grows with how tight it is and how long you have been squeezed. How hard it hits depends on your state: panic, the infection stage and the base's tension all make you more susceptible. On the early Sols it is a mild squeeze; late in the campaign it can tip into panic.
+- **What you notice.** Heartbeat and breathing get louder, other sounds muffle, the edges of your vision close in, the picture darkens a little and the field of view narrows by up to about 10°.
+- **Steadying.** Stand still for a second and a half in a tight spot and you steady your breathing: dread drops to less than half, breathing slows and panic eases. A.R.I.A. explains this the first time it gets bad, and talks you down if you tell her you feel trapped.
+
+### Wrecks (`AMarsWreck`)
+
+Three spacecraft lie in the desert, each built as a chain of twisted hull sections (breach, corridors, holds, crew decks, crawl trunks, dead ends and a hot core room) with hanging cable, flickering emergency light and what is left of the crew.
+
+| Wreck | When | What you need from her |
+|---|---|---|
+| KESTREL | Sol 6, west | The cipher core from the transmitter bay. The RTG is cracked |
+| MERIDIAN | Sol 10, south | The waveguide and cryo-pump from the engine room. The reactor shield is split |
+| TETHYS | Optional, east | The medical cache in the infirmary. Stay out of the leaking isotope tank room |
+
+- **Before a run** the game saves a checkpoint, and A.R.I.A. warns you if the rover's readiness is below 60 %.
+- **Taking the objective** (hold E) sets the wreck off: a power surge, emergency strobes, the core spikes, the corridor you came in by collapses (only once you are clear of it) and the creature wakes. There is always a second way out, a crawl trunk to a hull rupture marked by an orange mast.
+
+### Radiation zones (`UMarsRadiationSystem`)
+
+Cracked RTGs, reactor cores and activated debris are point sources on top of the planet's background dose. The dose falls off with distance, and every bulkhead between you and the source cuts it, so a wreck's layout is the shielding puzzle.
+
+- **Levels:** background (below 0.5 mSv/h), elevated (0.5–3), high (3–10) and severe (above 10, where minutes count). A.R.I.A. calls out each step up and when you get clear.
+- **Suit shield.** The suit's hydrogen-rich layer saturates under exposure; the visor line shows `RAD SHIELD %` once it starts to go. A strained shield lets more through, glitches the suit electronics and, at the end, embrittles the seals. The EVA rack resets it.
+- **The rover cab** blocks part of it, less as the hull takes damage. Amifostine before a run roughly halves the damage for hours.
+
 ## Suit, rover and surface
 
 - **MCP suit:** 100 % O2 at 30 kPa, LiOH CO2 scrubbing and a battery-powered heater. The battery drains twice as fast below −60 °C. If it dies outside, you get hypothermia. It recharges indoors.
 - **RV-1 "Mule" tracked rover** (`AMarsTrackedRover`): skid-steered tracks whose links wrap tightly around the sprocket, road wheels and idler, five suspension bogies per side, and a chase camera or cab view (V). In the glass canopy you can see yourself seated, suited, hands on the yoke, which turns as you steer. The cockpit has toggles, a gear lever, lit buttons, breakers, gauges with live needles and screens. The drill rig is a boom and mast with the drill head on rails, a hydraulic ram, a spinning bit and dust at the face. It sounds like a drill: the hydraulic motor spins up as the boom lowers, the gearbox whines, and once the bit bites you hear rock crushing with every cutter pass, chips cracking off and a low rumble through the mast. The motor bogs down on harder layers and spins down when the arm folds away. Its battery charges on the vehicle bay pad and slowly from its solar panel, and drains faster in solar storms. It tops up your suit while you drive. The drive sound is a low hum, the soft roll of the tracks over sand and the odd relay click in the cab.
+- **Rover upkeep** (`AMarsRoverServiceTerminal`): the left and right tracks, suspension, drill, battery and hull wear with use. Worn suspension makes the ride bouncier, wear on the tracks, suspension and battery costs extra power to drive, a worn battery holds up to 30 % less charge, a damaged hull lets more radiation into the cab, and the motor derates when it overheats (above 95 °C, until it cools below 80 °C). The cockpit shows an overall **READINESS** bar. To service it, park on the vehicle bay, get out and use the service terminal: tap E to pick a subsystem, hold E to work on it. A full overhaul of the tracks or hull plating uses one SPARE PARTS; without parts you can still field-adjust them part of the way. Suspension, drill and battery only take time.
 - **Rover sites** (`ARoverTaskSite`): calibration gates complete when you drive through them. Seismic, drill and salvage sites need you to stop within about 25 m and hold R. Cores go into the rear cargo bay.
 - **Physical cargo:** cores stay in the rover's rear cargo bay until you take them out. Walk to the back of the rover and press E at the cargo hatch. Heavy cores (ice and deep cores) are lifted out in both arms: you walk slower, can't sprint, and can't use weapons, tools, consumables or the inventory until you put them down (X sets them on the floor, where E picks them up again; E at the hatch stows them back in the rover). Light cargo goes straight into your inventory. A raw core must be sealed into a containment crate at the **packaging unit** (`AMarsPackagingUnit`, SEC-01 Airlock, hold E) before the Xeno Lab analyzer will take it. Crates carry hazard labels and their contents on a small screen. Saving while carrying puts everything back in the rover.
 - **Samples and serum:** analysing a crated ice core in the Xeno Lab finds the dormant organism. Assaying a crated deep core characterises the agent and leaves a deep-core culture vial, which the bioprinter needs for the anti-parasitic serum.
 - **Audio logs** (`AMarsAudioLog`): recorders at ALPHA, BETA, ARES-III and the crater. They play with subtitles and can be replayed from the pause menu.
 - **Surface beacons** can be deployed with B. Story sites have their own beacons, shown on the compass.
 - **Environment:** a day/night cycle, dust storms that build, peak and clear, and solar particle events.
+
+## Feel and feedback
+
+- **Weight.** The suit is heavy and the gravity is a third of Earth's. Strides are long. The head-bob is locked to your feet, so the head is at the bottom of its arc exactly when a boot lands, and each footfall dips the view a little, more when you sprint or carry a core. A slight roll leans toward the planted foot. Crouched steps are short and quiet.
+- **Footsteps by surface.** Deck plate thumps with a faint ring. Regolith crunches. The maintenance duct booms like a sheet-metal box. Stair treads, landings and ladder rungs are open grating: a bright clang with the bars chattering. Wreck hulls give a low, dented clank under dust.
+- **Landings.** Both boots hit about 30 ms apart, the floor answers in its own voice, and the suit's hip bearings creak as the weight settles. The head dips and nods in proportion to the fall. A real drop (from the upper deck rail, say) adds a short jolt.
+- **Hands on hardware.** Every press gives a click and a small lean. Hatches, doors, crates and the rover take a heavy latch; panels and terminals a button tick. Four amber brackets snap in around the crosshair when something usable is under it and flash when you press. The prompt sits on a dark strip so it reads against white walls.
+- **Transitions.** Climbing into RV-1 is a short blink, not a cut. Climbing out glides the camera from the rover down to your eyes beside the hatch. CCTV switches tear through static. Lying down on the bunk, the head sinks and tips over as the eyes close, and comes back up on waking.
+- **Never trapped in a screen.** Hands-on tasks, the CCTV monitor, the A.R.I.A. terminal and the rec console don't pause the station. If something new happens while one is open (a solar storm warning, a radiation spike, a phantom closing in), it closes on its own, control comes back to you and the reason shows ("RADIATION SPIKE - 60 mSv/h  //  YOU PULL BACK FROM THE PANEL"). An interrupted task counts as cancelled and can be started again. A storm that was already raging when you opened the screen doesn't count.
+- **The station breathes.** Indoors you hear the wind on the hull, faint until a dust storm builds; gusts make the frame creak somewhere in the module, and the lights sag very slightly with them. Cold nights groan. The hum, the fans, the ticks in the ducts, your breathing and your heart (louder in tight spaces and under panic) sit under all of it.
 
 ## A.R.I.A.
 
@@ -207,6 +268,9 @@ As the infection worsens, switching cameras can catch the creature: standing sti
 ## Story extras
 
 - **Personnel file.** Pause menu → PERSONNEL FILE: Dr. Miller's record. The Directorate's annotation stays encrypted until you read the decrypted file on Sol 10.
+- **Mission log.** Pause menu → MISSION LOG: every objective done so far, by Sol, with the current one highlighted; the expedition record (RV-1, the wreck sites, the cores analysed, the upper deck); recovered data and audio logs; and the personal things you have read. W/S or the wheel scrolls.
+- **Keepsakes** (`AMarsKeepsake`). In SEC-07, at the head of your bunk: Mom's handwritten letter on your footlocker, and June's crayon drawing (printed from Ruth's mail) taped to the wall above it. Reading them steadies you; the panic eases, at most once every couple of minutes, and A.R.I.A. answers the first time. In the Med-Bay, a clipboard by the medical database holds form MD-7B, the "crew health baseline" blood-draw consent you signed at the pre-flight medical, with Study ES-4 in the small print.
+- **Whispers.** The phantom's whispers are his own guilt: they start with his name and, as the disease deepens, find their way back to the greenhouse fire that killed his father.
 - **Epilogue.** After the Sol 12 transmission, nine pages tell what happened next (the file, the hearings, the ARES-VI rescue flight, Miller's last 214 sols, Portland, the organism, A.R.I.A.'s final log entry). The RTG choice, the serum and A.R.I.A.'s humour setting change it. Then CONTINUE - FREE ROAM. See [Lore.md](Lore.md).
 
 ## Items
@@ -226,4 +290,4 @@ New item types are shown in an inspect view the first time you pick them up. Thi
 
 ## Settings
 
-Tabs: **Controls** (rebind any key), **Camera** (sensitivity, invert Y, smoothing, head-bob, weapon sway, FOV), **Audio** (master, SFX, ambience, A.R.I.A. voice volume, music, subtitles, A.R.I.A. voice type, speech speed and chatter), **Display** (window mode, resolution, V-Sync, frame limit, quality), and **Gameplay** (inspect new items on pickup, A.R.I.A. humour and honesty).
+Tabs: **Controls** (rebind any key), **Camera** (sensitivity, invert Y, smoothing, head-bob, weapon sway, FOV), **Audio** (master, SFX, ambience, A.R.I.A. voice volume, music, subtitles, A.R.I.A. voice type, speech speed and chatter), **Display** (window mode, resolution, V-Sync, frame limit, render quality, shadow quality), and **Gameplay** (inspect new items on pickup, A.R.I.A. humour and honesty).

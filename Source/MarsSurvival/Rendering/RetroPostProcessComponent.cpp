@@ -1,7 +1,9 @@
 #include "Rendering/RetroPostProcessComponent.h"
 
 #include "MarsSurvival.h"
+#include "Base/MarsBaseModule.h"
 #include "Player/MarsCharacter.h"
+#include "Player/MarsClaustrophobiaComponent.h"
 #include "Player/PlayerBiometricsComponent.h"
 #include "World/MarsEnvironmentSubsystem.h"
 #include "Camera/CameraComponent.h"
@@ -59,6 +61,22 @@ void URetroPostProcessComponent::TriggerCherenkovFlash(float Strength)
 void URetroPostProcessComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	// Exposure: a room the grid has shed (UMarsDirector) is genuinely dark - the sky light and eye adaptation would
+	// otherwise brighten it straight back up - and a squeeze lets the shadows close in a little.
+	if (TargetCamera)
+	{
+		const AMarsCharacter* Owner = Cast<AMarsCharacter>(GetOwner());
+		const AMarsBaseModule* Room = Owner ? Owner->GetCurrentModule() : nullptr;
+		const UMarsClaustrophobiaComponent* Claustro = Owner ? Owner->GetClaustrophobia() : nullptr;
+		const float Target = -3.0f * (Room ? Room->GetBlackoutBlend() : 0.0f) - 0.6f * (Claustro ? Claustro->GetDread01() : 0.0f);
+		ExposureOffset = FMath::FInterpTo(ExposureOffset, Target, DeltaTime, 1.5f);
+		static const float DefaultBias = FPostProcessSettings().AutoExposureBias;
+		FPostProcessSettings& PP = TargetCamera->PostProcessSettings;
+		PP.bOverride_AutoExposureBias = ExposureOffset < -0.01f;
+		PP.AutoExposureBias = DefaultBias + ExposureOffset;
+	}
+
 	if (!MaterialInstance)
 	{
 		return;
@@ -87,6 +105,11 @@ void URetroPostProcessComponent::TickComponent(float DeltaTime, ELevelTick TickT
 			Distortion = Stage >= 4 ? 1.0f : (Stage == 3 ? 0.12f : 0.0f);
 			// A phantom strike slams the vision down to a tunnel that slowly reopens; accumulated trauma lingers.
 			Tunnel = FMath::Max(Tunnel, FMath::Max(Bio->GetShockFlash() * 0.95f, Bio->PsychosomaticTrauma * 0.45f));
+			// Claustrophobic dread closes the periphery in a squeeze (shadows press in from the edges).
+			if (const UMarsClaustrophobiaComponent* Claustro = Character->GetClaustrophobia())
+			{
+				Tunnel = FMath::Max(Tunnel, Claustro->GetDread01() * 0.55f);
+			}
 			Distortion = FMath::Max(Distortion, Bio->GetShockFlash() * 0.35f);
 			if (Bio->IsDead())
 			{

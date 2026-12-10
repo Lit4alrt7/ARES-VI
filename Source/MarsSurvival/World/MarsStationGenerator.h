@@ -106,6 +106,8 @@ private:
 	AActor* SpawnStationAt(UClass* StationClass, AMarsBaseModule* Module, const FVector& LocalPos, float LocalYaw);
 	AActor* SpawnProp(uint8 PropKind, AMarsBaseModule* Module, float LocalX, int32 WallSide, float Inset, float Scale = 1.0f);
 	AActor* SpawnPropAt(uint8 PropKind, AMarsBaseModule* Module, const FVector& LocalPos, const FRotator& LocalRot, float Scale, bool bCollision);
+	/** A readable personal object (EMarsKeepsake as uint8): letter, drawing, consent form. */
+	AActor* SpawnKeepsake(uint8 Kind, AMarsBaseModule* Module, const FVector& LocalPos, float LocalYaw);
 	AActor* SpawnPickup(EMarsItemType Item, int32 Count, AMarsBaseModule* Module, const FVector& LocalPos);
 	/** A pot, trough or raised bed of plants (uint8 = EMarsPlanterStyle / EMarsFlora, kept out of this header). */
 	AActor* SpawnPlanter(AMarsBaseModule* Module, const FVector& LocalPos, float LocalYaw, uint8 Style, uint8 Species, uint8 SecondSpecies, const FVector& Size,
@@ -122,5 +124,15 @@ private:
 	void BuildUpperDeck(const TArray<FPlan>& Ring, const TArray<AMarsBaseModule*>& RingModules);
 	/** Floor 1 modules with Floor 2 on top (no rooftop services on them). */
 	TSet<const AMarsBaseModule*> UnderUpperDeck;
+
+	/**
+	 * Areas (module-local XY rects) the generic detail pass must leave alone: floor / ceiling openings are added
+	 * automatically, big fixtures (the staircase) are registered by whoever places them. Ribs, pipes, lights,
+	 * ceiling trim and floor runners skip or split around them - nothing hangs over a stair well or cuts a rail.
+	 */
+	TMap<const AMarsBaseModule*, TArray<FBox2D>> KeepClear;
+	bool IsKeptClear(const AMarsBaseModule* M, const FVector2D& Center, const FVector2D& Half) const;
+	/** [X0, X1] along a band at Y +/- HalfY, cut into the pieces that stay clear (each piece as (from, to)). */
+	TArray<FVector2D> ClearSpans(const AMarsBaseModule* M, float X0, float X1, float Y, float HalfY) const;
 	void Track(AActor* Actor);
 };

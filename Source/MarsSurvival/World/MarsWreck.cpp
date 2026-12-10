@@ -1473,7 +1473,7 @@ void AMarsWreck::OnObjectiveTaken(AMarsCharacter* By)
 			break;
 		}
 	}
-	MarsHints::Trigger(this, TEXT("WreckCollapse"));
+	MarsHints::Trigger(this, TEXT("WreckCollapse"), false); // A.R.I.A. just named the way out
 }
 
 void AMarsWreck::Tick(float DeltaTime)
@@ -1535,7 +1535,7 @@ void AMarsWreck::UpdatePlayer(float DeltaTime)
 		const UMarsNarrativeDirector* Story = UMarsNarrativeDirector::Get(this);
 		const bool bFirst = !Story || !Story->HasFired(Entry);
 		UMarsNarrativeDirector::Report(this, Entry);
-		MarsHints::Trigger(this, TEXT("Wreck"));
+		MarsHints::Trigger(this, TEXT("Wreck"), false); // her wreck-specific intro below does the talking
 		if (bFirst)
 		{
 			if (UAriaSubsystem* Aria = GetWorld()->GetSubsystem<UAriaSubsystem>())

@@ -2,7 +2,7 @@
 
 ![The Ares-IV outpost](https://raw.githubusercontent.com/Lit4alrt7/ARES-VI/main/Documentation/media/rover-bay.jpg)
 
-> **Status.** The family story on this page belongs to the next story update (**in development**). The v0.2.0 build still tells the earlier version, with Dr. David Miller as the crew member; it's summarised at the end under [In the current build](#in-the-current-build). The world, the station, A.R.I.A., the twelve Sols and the creature are the same in both.
+> **Status.** The family story on this page belongs to the next story update (**in development**). The current build (v0.2.1) still tells the earlier version, with Dr. David Miller as the crew member; it's summarised at the end under [In the current build](#in-the-current-build). The world, the station, A.R.I.A., the twelve Sols and the creature are the same in both.
 
 ---
 
@@ -88,7 +88,7 @@ The campaign runs twelve Sols in four acts, designed for about eight hours, then
 
 ## In the current build
 
-In v0.2.0 the crew member is **Dr. David Miller**, 27, a synthetic biologist from Portland, Oregon, who grew up in his father's greenhouses. Five crew were evacuated "for staffing reasons" and he was asked to stay. The dark uplink, A.R.I.A., the organism in the brine, the Directorate and the epilogue are already in place. On Sol 10 a decrypted Directorate file tells him why he was really left behind.
+In the current build (v0.2.1) the crew member is **Dr. David Miller**, 27, a synthetic biologist from Portland, Oregon, who grew up in his father's greenhouses. Five crew were evacuated "for staffing reasons" and he was asked to stay. The dark uplink, A.R.I.A., the organism in the brine, the Directorate and the epilogue are already in place. On Sol 10 a decrypted Directorate file tells him why he was really left behind.
 
 Characters, the organism and the epilogue in full: **[Lore.md](https://github.com/Lit4alrt7/ARES-VI/blob/main/Documentation/Lore.md)**.
 

@@ -42,12 +42,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Locker")
 	float BioExposure = 0.0f;
 
+	/**
+	 * The base director closes a locker you left open (nobody else is aboard). The doors swing shut; opening it
+	 * again is just opening it - story events, logs and exposure are never repeated. Not saved.
+	 */
+	void ShutByBase() { bShutByBase = bOpened; }
+	bool AreDoorsOpen() const { return bOpened && !bShutByBase; }
+
 protected:
 	virtual FString GetScreenText() const override;
 	virtual int32 GetScreenStatus() const override;
 
 private:
 	float DoorAngle = 0.0f;
+	bool bShutByBase = false;
 };
 
 /** Crew bunk: sleep until the next morning (07:00), resetting fatigue. Advances the Sol. */

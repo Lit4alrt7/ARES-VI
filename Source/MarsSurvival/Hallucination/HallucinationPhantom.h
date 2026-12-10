@@ -62,6 +62,16 @@ public:
 
 	bool IsFeedGhost() const { return State == EState::FeedGhost; }
 
+	/** About to strike (staring you down or lunging), or creeping up within RangeCm. Peekers and feed ghosts never count. */
+	bool IsMenacing(const FVector& ViewerLocation, float RangeCm) const
+	{
+		if (State == EState::Staring || State == EState::Lunging)
+		{
+			return true;
+		}
+		return (State == EState::Stalking || State == EState::Crawling) && FVector::Dist(GetActorLocation(), ViewerLocation) < RangeCm;
+	}
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Phantom")
 	float StalkSpeed = 70.0f;
 

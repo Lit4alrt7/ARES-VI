@@ -36,7 +36,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Mars Audio") void PlayLeakBurst(FVector Location);
 	UFUNCTION(BlueprintCallable, Category = "Mars Audio") void PlayPhantom(EPhantomType Type, FVector Location, float Intensity);
 	UFUNCTION(BlueprintCallable, Category = "Mars Audio") void PlayCherenkovZap(float Strength);
-	/** Surface: 0 = station deck plate, 1 = regolith. Steps alternate left/right and never repeat exactly. */
+	/** Surface: 0 = station deck plate, 1 = regolith, 2 = maintenance duct, 3 = open grating (stairs, ladder), 4 = wreck hull. Steps alternate left/right and never repeat exactly. */
 	UFUNCTION(BlueprintCallable, Category = "Mars Audio") void PlayFootstep(float Gain = 1.0f, int32 Surface = 0);
 
 	/** Clicks are louder while the dosimeter is in hand. */
@@ -88,6 +88,12 @@ public:
 	void PlayBreachAlarm();
 	void PlayHydraulicSqueak(float Gain = 1.0f);
 	void PlayDrillGrind();
+	/** Suited landing; Strength 0..1 from the fall speed, Surface as for PlayFootstep. */
+	void PlayLandingThud(float Strength, int32 Surface);
+	/** Panel hardware click: 0 = toggle switch, 1 = heavy lever or latch, 2 = push button. */
+	void PlaySwitchClick(int32 Kind, float Gain = 1.0f);
+	/** Paper unfolded or turned over (letters, drawings, forms). */
+	void PlayPaper(float Gain = 1.0f);
 
 	/** Tracked rover layer (called every frame by the rover while you drive). bInCab muffles it and the wind. */
 	void SetVehicleAudio(float Gain, float Rpm01, float ClanksPerSecond, bool bInCab);
@@ -122,6 +128,7 @@ private:
 	float CriticalFactor = 0.0f;
 	float VehicleTimeout = 0.0f;
 	float DrillTimeout = 0.0f;
+	float StormCreakTimer = 8.0f;
 	bool bVehicleCab = false;
 	float BusSfx = 1.0f, BusAmbient = 0.8f, BusVoice = 1.0f, BusMusic = 0.8f;
 };

@@ -6,11 +6,10 @@
 
 That link always serves the newest release. Older versions, release notes and checksums: **[Releases](https://github.com/Lit4alrt7/ARES-VI/releases)**.
 
-1. **Download** the zip (182 MB for v0.2.0). You don't need Unreal Engine.
+1. **Download** the zip ({{ZIPMB}} MB for v0.2.1). You don't need Unreal Engine.
 2. **Extract it.** Right-click → **Extract All…** → a normal folder such as `Documents\Games`. Don't run the game from inside the zip.
 3. **Play.** Open the `ARES-IV` folder and double-click **`ARES-IV.exe`**.
 
-> **v0.2.0 note:** the story stops at Sol 6 in this build. Details in the [FAQ](05-FAQ-and-Troubleshooting.md#the-story-wont-continue-on-sol-6).
 
 | Requirement | |
 |---|---|
@@ -28,7 +27,7 @@ That link always serves the newest release. Older versions, release notes and ch
 Get-FileHash .\ARES-IV-Win64.zip -Algorithm SHA256
 ```
 
-If it doesn't match the release page, download again. Mirrors and torrents, if any are ever published, will be listed on the release page. Only trust a copy whose checksum matches.
+If it doesn't match the release page, download again. Each release from v0.2.1 also has a web-seeded **torrent** (`ARES-IV-Win64.torrent`) and a magnet link (`MAGNET.txt`); they download the same zip, so the same checksum applies. Only trust a copy whose checksum matches.
 
 ## First launch
 

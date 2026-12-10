@@ -247,9 +247,11 @@ void UMarsRadiationSystem::Tick(float DeltaTime)
 
 void UMarsRadiationSystem::Announce(EMarsRadLevel NewLevel, EMarsRadLevel OldLevel)
 {
-	if (NewLevel >= EMarsRadLevel::Elevated)
+	// The first field ever gets the tutorial instead of the level call-out (Severe still gets its warning).
+	if (NewLevel >= EMarsRadLevel::Elevated && MarsHints::Trigger(this, TEXT("Radiation")) && NewLevel < EMarsRadLevel::Severe)
 	{
-		MarsHints::Trigger(this, TEXT("Radiation"));
+		AriaCooldown = 25.0f;
+		return;
 	}
 	UAriaSubsystem* Aria = GetWorld()->GetSubsystem<UAriaSubsystem>();
 	if (!Aria)

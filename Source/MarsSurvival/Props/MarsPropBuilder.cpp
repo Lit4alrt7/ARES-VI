@@ -900,7 +900,7 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		const FLinearColor LedCol[4] = { Green, Green, Amber, Dark };
 		for (int32 i = 0; i < 4; ++i)
 		{
-			P(Box, FVector(21.4f, 14.0f + i * 2.6f, 89.5f), FVector(0.4f, 1.4f, 0.8f), R0, LedCol[i], i < 3 ? 1.6f : 0.0f);
+			P(Box, FVector(20.2f, 14.0f + i * 2.6f, 89.5f), FVector(0.4f, 1.4f, 0.8f), R0, LedCol[i], i < 3 ? 1.6f : 0.0f);   // on the cabinet face
 		}
 		// Sloped keyboard deck with a rubber palm rest, keys and a rotary encoder.
 		P(Box, FVector(23, 0, 98), FVector(32, 60, 4), TermDeck, Dark);
@@ -973,8 +973,12 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 	case EMarsPropKind::ScannerBed:
 		P(Box, FVector(0, 0, 30), FVector(200, 80, 60), R0, White);
 		P(Box, FVector(0, 0, 65), FVector(190, 70, 10), R0, FLinearColor(0.1f, 0.18f, 0.3f));
-		P(Box, FVector(0, -50, 120), FVector(14, 12, 120), R0, Hull);
-		P(Box, FVector(0, 50, 120), FVector(14, 12, 120), R0, Hull);
+		P(Box, FVector(0, -50, 92), FVector(14, 12, 184), R0, Hull);                                             // arch legs, on the floor
+		P(Box, FVector(0, 50, 92), FVector(14, 12, 184), R0, Hull);
+		for (const float Side : { -1.0f, 1.0f })
+		{
+			P(Box, FVector(0, Side * 50.0f, 2), FVector(30, 20, 4), R0, Dark);                                     // leg feet
+		}
 		P(Box, FVector(0, 0, 184), FVector(22, 112, 12), R0, Hull);
 		P(Box, FVector(0, 0, 176), FVector(4, 100, 3), R0, Cyan, 8.0f, TEXT("ScanBar"));
 		P(Box, FVector(-90, 0, 90), FVector(12, 60, 40), R0, Dark);
@@ -1057,7 +1061,7 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		}
 		P(Cyl, FVector(46, -16, 108), FVector(20, 20, 4), AlongX, Dark);
 		P(Cyl, FVector(46, 16, 108), FVector(20, 20, 4), AlongX, Dark);
-		P(Box, FVector(48, 0, 140), FVector(1, 24, 10), R0, Red, 3.0f);
+		P(Box, FVector(55.5f, 0, 70), FVector(1, 24, 10), R0, Red, 3.0f);                                     // warning plate, on the base
 		break;
 
 	case EMarsPropKind::SuitRack:
@@ -1069,12 +1073,13 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		P(Sph, FVector(0, 0, 190), FVector(32, 32, 32), R0, White);
 		P(Box, FVector(13, 0, 190), FVector(8, 22, 14), R0, Gold, 0.5f);
 		P(Box, FVector(-24, 0, 148), FVector(14, 36, 50), R0, Hull);
+		P(Box, FVector(-27, 0, 191.5f), FVector(3, 4, 37), R0, Steel);                                             // hanger: PLSS to the top bar
 		for (int32 Side = -1; Side <= 1; Side += 2)
 		{
 			P(Cyl, FVector(0, Side * 11.0f, 75), FVector(14, 14, 72), R0, White);
 			P(Cyl, FVector(0, Side * 11.0f, 85), FVector(14.5f, 14.5f, 4), R0, Blue, 0.6f);
-			P(Cyl, FVector(0, Side * 26.0f, 140), FVector(10, 10, 58), R0, White);
-			P(Cyl, FVector(0, Side * 26.0f, 140), FVector(10.5f, 10.5f, 4), R0, Blue, 0.6f);
+			P(Cyl, FVector(0, Side * 20.0f, 140), FVector(10, 10, 58), R0, White);                                   // arms against the torso
+			P(Cyl, FVector(0, Side * 20.0f, 140), FVector(10.5f, 10.5f, 4), R0, Blue, 0.6f);
 		}
 		break;
 
@@ -1114,8 +1119,8 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 			P(Box, FVector(15.6f, Y, 92.6f), FVector(0.1f, 9, 0.8f), R0, Dark);
 			P(Cyl, FVector(0, Y, 166), FVector(9, 9, 6), R0, Steel);                                                // neck collar
 			P(Box, FVector(0, Y, 173), FVector(7, 6, 8), R0, OxBrass);                                              // valve body
-			P(Cyl, FVector(0, Y, 179), FVector(10, 10, 1.6f), R0, Dark);                                            // hand-wheel
-			P(Box, FVector(0, Y, 179.6f), FVector(9, 1.2f, 0.8f), R0, Dark);
+			P(Cyl, FVector(0, Y, 177.8f), FVector(10, 10, 1.6f), R0, Dark);                                         // hand-wheel, on the valve
+			P(Box, FVector(0, Y, 178.4f), FVector(9, 1.2f, 0.8f), R0, Dark);
 			P(Cyl, FVector(5.5f, Y, 173), FVector(3, 3, 6), AlongX, OxBrass);                                       // outlet
 			for (const float Z : { 60.0f, 132.0f })
 			{
@@ -1144,10 +1149,15 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		break;
 
 	case EMarsPropKind::AirlockValve:
-		P(Cyl, FVector(0, 0, 110), FVector(12, 12, 160), R0, Steel);
+		// Riser pipe from the floor, a stem out to the hand-wheel and a gauge on its own stub (the pipe used to stop
+		// 30 cm above the deck and the wheel and gauge hovered in front of it).
+		P(Cyl, FVector(0, 0, 100), FVector(12, 12, 200), R0, Steel);
+		P(Cyl, FVector(0, 0, 3), FVector(20, 20, 6), R0, Dark);                                                  // floor flange
+		P(Cyl, FVector(6, 0, 120), FVector(6, 6, 10), AlongX, Steel);                                           // wheel stem
 		P(Cyl, FVector(12, 0, 120), FVector(42, 42, 5), AlongX, Red);
 		P(Box, FVector(14, 0, 120), FVector(2, 40, 4), R0, Red);
 		P(Box, FVector(14, 0, 120), FVector(2, 4, 40), R0, Red);
+		P(Cyl, FVector(5, 0, 165), FVector(3, 3, 8), AlongX, Steel);                                            // gauge stub
 		P(Cyl, FVector(10, 0, 165), FVector(20, 20, 3), AlongX, White);
 		P(Box, FVector(12, 0, 168), FVector(0.5f, 1.5f, 8), FRotator(0, 0, -40), Red, 3.0f);
 		break;
@@ -1164,17 +1174,32 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 
 	// ------------------------------------------------------------------ environmental detail
 	case EMarsPropKind::PipeRun:
-		// Three coolant lines with insulation, colour bands and brackets.
-		P(Cyl, FVector(200, 0, 0), FVector(11, 11, 400), AlongX, White);
-		P(Cyl, FVector(200, 15, 2), FVector(8, 8, 400), AlongX, Steel);
-		P(Cyl, FVector(200, 27, -2), FVector(6, 6, 400), AlongX, FLinearColor(0.2f, 0.35f, 0.75f));
+	{
+		// Three coolant lines with insulation and colour bands along +X, held off the wall (local Y = -20, where the
+		// station puts the wall) by bolted brackets: a wall plate, an arm over the lines and a clamp round each line.
+		// (The old brackets touched neither the wall nor the pipes - the whole run hung in the air.)
+		struct FLine { float Y, Z, D; FLinearColor C; };
+		const FLine Lines[3] = { { 0.0f, 0.0f, 11.0f, White }, { 15.0f, 2.0f, 8.0f, Steel }, { 27.0f, -2.0f, 6.0f, FLinearColor(0.2f, 0.35f, 0.75f) } };
+		for (const FLine& Ln : Lines)
+		{
+			P(Cyl, FVector(200, Ln.Y, Ln.Z), FVector(Ln.D, Ln.D, 400), AlongX, Ln.C);
+		}
 		for (int32 i = 0; i < 4; ++i)
 		{
-			P(Box, FVector(50 + i * 100, 13, 9), FVector(5, 40, 4), R0, Dark);
+			const float Bx = 50.0f + i * 100.0f;
+			P(Box, FVector(Bx, -19.0f, 4.0f), FVector(8, 2, 22), R0, Dark);                                // wall plate
+			P(Box, FVector(Bx, 7.0f, 9.0f), FVector(5, 54, 4), R0, Dark);                                  // arm
+			for (const FLine& Ln : Lines)
+			{
+				const float RingTop = Ln.Z + (Ln.D + 1.6f) * 0.5f;
+				P(Cyl, FVector(Bx, Ln.Y, Ln.Z), FVector(Ln.D + 1.6f, Ln.D + 1.6f, 3), AlongX, Steel);        // clamp
+				P(Box, FVector(Bx, Ln.Y, (RingTop + 7.0f) * 0.5f), FVector(2, 2, 7.0f - RingTop + 1.0f), R0, Steel);   // clamp hanger
+			}
 			P(Cyl, FVector(30 + i * 100, 0, 0), FVector(11.6f, 11.6f, 3), AlongX, i % 2 ? Green : Yellow, 0.4f);
 		}
-		P(Box, FVector(260, 15, -8), FVector(6, 6, 10), R0, Red, 0.6f);
+		P(Box, FVector(260, 15, -6.5f), FVector(6, 6, 10), R0, Red, 0.6f);                                  // valve tag, on the line
 		break;
+	}
 
 	case EMarsPropKind::CableTray:
 		P(Box, FVector(200, 0, 0), FVector(400, 32, 3), R0, Dark);
@@ -1213,8 +1238,9 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 			}
 			if (UStaticMeshComponent* Hub = AddPart(Wheel, Cyl, FVector::ZeroVector, FVector(8, 8, 6) * S, R0, Steel, 0.0f, bCol)) { Parts.Add(Hub); }
 		}
-		P(Cyl, FVector(10, 22, 180), FVector(18, 18, 3), AlongX, White);
-		P(Box, FVector(12, 22, 183), FVector(0.5f, 1.2f, 7), FRotator(0, 0, -30), Red, 3.0f);
+		P(Cyl, FVector(5, 0, 180), FVector(3, 3, 8), AlongX, Steel);                                            // gauge stub (the gauge used to float beside the pipe)
+		P(Cyl, FVector(10, 0, 180), FVector(18, 18, 3), AlongX, White);
+		P(Box, FVector(12, 0, 183), FVector(0.5f, 1.2f, 7), FRotator(0, 0, -30), Red, 3.0f);
 		break;
 	}
 
@@ -1252,7 +1278,7 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		P(Box, FVector(0, 0, 226), FVector(10, 208, 8), R0, Steel);
 		P(Box, FVector(0, 0, 115), FVector(3, 192, 214), R0, FLinearColor(0.75f, 0.85f, 0.95f, 0.35f), 0.05f);
 		P(Box, FVector(0, 0, 120), FVector(5, 200, 4), R0, Steel);
-		P(Box, FVector(3, 60, 160), FVector(0.5f, 50, 10), R0, Amber, 1.5f);
+		P(Box, FVector(1.75f, 60, 160), FVector(0.5f, 50, 10), R0, Amber, 1.5f);                              // on the glass
 		break;
 
 	case EMarsPropKind::BioFlora:
@@ -1391,8 +1417,8 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		P(Box, FVector(100, 0, 150), FVector(600, 120, 20), R0, Orange);
 		for (int32 i = -1; i <= 1; ++i)
 		{
-			P(Cone, FVector(-830, i * 100.0f, 0), FVector(120, 120, 140), FRotator(90.0f, 0.0f, 0.0f), Dark);
-			P(Sph, FVector(-900, i * 100.0f, 0), FVector(80, 80, 80), R0, FLinearColor(1.0f, 0.55f, 0.15f), 0.0f, TEXT("Thrust"));
+			P(Cone, FVector(-815, i * 100.0f, 0), FVector(120, 120, 140), FRotator(90.0f, 0.0f, 0.0f), Dark);           // bells on the tail
+			P(Sph, FVector(-885, i * 100.0f, 0), FVector(80, 80, 80), R0, FLinearColor(1.0f, 0.55f, 0.15f), 0.0f, TEXT("Thrust"));
 		}
 		for (int32 i = -1; i <= 1; i += 2)
 		{
@@ -1406,7 +1432,7 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		P(Box, FVector(760, 0, 95), FVector(160, 200, 30), FRotator(14, 0, 0), FLinearColor(0.15f, 0.45f, 0.6f, 0.5f), 1.0f);
 		for (int32 i = -1; i <= 1; i += 2)
 		{
-			P(Box, FVector(-250, i * 170.0f, 120), FVector(500, 6, 90), FRotator(0, 0, i * 25.0f), FLinearColor(0.85f, 0.85f, 0.8f));  // radiators
+			P(Box, FVector(-250, i * 95.0f, 150), FVector(500, 6, 90), FRotator(0, 0, i * 25.0f), FLinearColor(0.85f, 0.85f, 0.8f));   // radiators, rooted on the hull
 			P(Box, FVector(600, i * 150.0f, 40), FVector(30, 30, 30), R0, Dark);                                                       // RCS quads
 			P(Box, FVector(-500, i * 150.0f, 40), FVector(30, 30, 30), R0, Dark);
 			P(Box, FVector(100, i * 162.0f, -20), FVector(900, 4, 10), R0, Cyan, 3.0f);                                                // trim
@@ -1417,6 +1443,7 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 			for (int32 y = -1; y <= 1; y += 2)
 			{
 				const FVector Pod(x * 420.0f, y * 230.0f, -130.0f);
+				P(Box, FVector(x * 420.0f, y * 120.0f, -100.0f), FVector(60, 240, 24), R0, Hull);                        // pylon into the hull
 				P(Cyl, Pod, FVector(150, 150, 80), R0, Dark);
 				P(Cyl, Pod - FVector(0, 0, 45.0f), FVector(120, 120, 12), R0, FLinearColor(1.0f, 0.55f, 0.15f), 0.0f, TEXT("Thrust"));
 				P(Cyl, Pod + FVector(x * 60.0f, y * 60.0f, -60.0f), FVector(20, 20, 140), FRotator(x * 15.0f, 0, -y * 15.0f), Steel);    // strut
@@ -1555,7 +1582,7 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 				FRotator(0, Pleat % 2 ? 18.0f : -18.0f, 0), Pleat % 2 ? Curtain : ScaleRGB(Curtain, 0.82f));
 			P(Box, FVector(Px, Wd * 0.5f + 4.0f, 176.0f), FVector(1.6f, 1.6f, 3.0f), R0, Dark);                     // carrier
 		}
-		P(Box, FVector(0, -Wd * 0.5f + 1.0f, 160.0f), FVector(L - 20.0f, 2.0f, 30.0f), R0, Dark);               // personal shelf
+		P(Box, FVector(0, -Wd * 0.5f + 1.0f, 160.0f), FVector(L - 4.0f, 2.0f, 30.0f), R0, Dark);                // personal shelf, post to post
 		break;
 	}
 
@@ -1608,7 +1635,7 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 	}
 
 	case EMarsPropKind::SteamVent:
-		P(Box, FVector(0, 0, 0), FVector(6, 50, 36), R0, Dark);
+		P(Box, FVector(0, 0, 4), FVector(6, 50, 46), R0, Dark);                                                 // tall enough to carry the warning label
 		for (int32 i = 0; i < 6; ++i)
 		{
 			P(Box, FVector(3.5f, 0, -14.0f + i * 5.6f), FVector(1.5f, 46, 2.0f), FRotator(0, 0, 0), Steel);
@@ -1710,9 +1737,9 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		// Charging pylon at the head of the box.
 		P(Box, FVector(-560, -330, 110), FVector(60, 60, 220), R0, FLinearColor(0.55f, 0.56f, 0.6f));
 		P(Box, FVector(-528, -330, 170), FVector(4, 40, 30), R0, ScreenGreen, 2.5f);
-		P(Box, FVector(-560, -330, 228), FVector(70, 70, 10), R0, Yellow);
+		P(Box, FVector(-560, -330, 225), FVector(70, 70, 10), R0, Yellow);                                       // cap, on the pylon
 		P(Cyl, FVector(-480, -300, 120), FVector(8, 8, 180), FRotator(40, 30, 0), Dark);                         // umbilical
-		P(Sph, FVector(-560, -330, 245), FVector(14, 14, 14), R0, Green, 10.0f, TEXT("Blink"));
+		P(Sph, FVector(-560, -330, 236), FVector(14, 14, 14), R0, Green, 10.0f, TEXT("Blink"));
 		for (int32 s = -1; s <= 1; s += 2)
 		{
 			P(Box, FVector(420, s * 160.0f, 18), FVector(40, 60, 24), FRotator(0, 0, 0), Yellow);               // chocks
@@ -1737,7 +1764,7 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		P(Sph, FVector(180, -120, 330), FVector(260, 260, 70), FRotator(30, 25, 0), FLinearColor(0.85f, 0.85f, 0.82f)); // dish
 		P(Cyl, FVector(150, -100, 280), FVector(10, 10, 140), FRotator(30, 25, 0), Steel);
 		P(Cyl, FVector(-200, 100, 300), FVector(8, 8, 260), FRotator(-20, 25, 15), Steel);                          // boom
-		P(Sph, FVector(-150, 140, 420), FVector(18, 18, 18), R0, Red, 12.0f, TEXT("Blink"));                       // black-box beacon
+		P(Sph, FVector(-200, 100, 300) + FRotator(-20, 25, 15).RotateVector(FVector(0, 0, 134)), FVector(18, 18, 18), R0, Red, 12.0f, TEXT("Blink"));   // black-box beacon, on the boom tip
 		for (int32 i = 0; i < 9; ++i)
 		{
 			const float A = i * 0.7f;
@@ -1767,13 +1794,13 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 			P(Box, FVector(0, In, Z + 110.0f), FVector(In * 2.3f, 6, 6), FRotator(45, 0, 0), Steel);
 		}
 		P(Box, FVector(0, 0, H), FVector(240, 240, 60), R0, Hull);                                                  // crown block
-		P(Sph, FVector(0, 0, H + 50.0f), FVector(26, 26, 26), R0, Red, 12.0f, TEXT("Blink"));
+		P(Sph, FVector(0, 0, H + 42.0f), FVector(26, 26, 26), R0, Red, 12.0f, TEXT("Blink"));                     // on the crown block
 		P(Cyl, FVector(0, 0, H * 0.45f), FVector(30, 30, H * 0.9f), R0, Steel);                                     // drill string
 		P(Box, FVector(0, 0, 60), FVector(420, 420, 40), R0, Dark);                                                 // drill floor
 		P(Cyl, FVector(0, 0, 10), FVector(120, 120, 30), R0, FLinearColor(0.3f, 0.75f, 0.95f), 3.0f);              // borehole glow (brine)
 		for (int32 t = 0; t < 3; ++t)
 		{
-			P(Cyl, FVector(-520.0f, -200.0f + t * 200.0f, 180.0f), FVector(170, 170, 340), R0, White);              // tanks
+			P(Cyl, FVector(-520.0f, -200.0f + t * 200.0f, 170.0f), FVector(170, 170, 340), R0, White);              // tanks, on the ground
 			P(Cyl, FVector(-520.0f, -200.0f + t * 200.0f, 200.0f), FVector(174, 174, 14), R0, Orange);
 		}
 		P(Box, FVector(500, -250, 110), FVector(260, 180, 220), R0, Olive);                                          // generator
@@ -1802,14 +1829,14 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		P(Box, FVector(492, 0, 150), FVector(4, 120, 8), R0, Orange, 1.0f);
 		P(Box, FVector(0, 0, -40), FVector(1200, 700, 160), FRotator(0, 0, 3), Regolith);                           // dune burying it
 		P(Box, FVector(-200, 260, 60), FVector(500, 300, 120), FRotator(8, 20, -10), ScaleRGB(Regolith, 1.1f));
-		P(Cyl, FVector(-300, -380, 300), FVector(14, 14, 700), FRotator(55, 0, 20), Steel);                         // fallen mast
+		P(Cyl, FVector(-300, -380, 215), FVector(14, 14, 700), FRotator(55, 0, 20), Steel);                         // fallen mast, its foot in the dune
 		P(Sph, FVector(-520, -560, 60), FVector(200, 200, 50), FRotator(70, 0, 30), FLinearColor(0.75f, 0.75f, 0.72f));
 		for (int32 i = 0; i < 6; ++i)
 		{
 			P(Box, FVector(700.0f + (i % 3) * 260.0f, -400.0f + (i / 3) * 300.0f, 60.0f), FVector(220, 160, 6), FRotator(25, 0, (i % 2) ? 8.0f : -6.0f), FLinearColor(0.08f, 0.12f, 0.3f));
 			P(Box, FVector(700.0f + (i % 3) * 260.0f, -400.0f + (i / 3) * 300.0f, 30.0f), FVector(8, 8, 60), R0, Steel);
 		}
-		P(Box, FVector(300, 230, 260), FVector(120, 4, 40), R0, ScaleRGB(Red, 0.6f));                                        // faded ID band
+		P(Box, FVector(300, 211, 120), FVector(120, 4, 40), R0, ScaleRGB(Red, 0.6f));                                        // faded ID band, on the hull side
 		break;
 	}
 
@@ -1834,8 +1861,8 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 	case EMarsPropKind::SurveyBeaconMast:
 		P(Cyl, FVector(0, 0, 300), FVector(14, 14, 600), R0, Steel);
 		P(Box, FVector(0, 0, 20), FVector(120, 120, 40), R0, Dark);
-		P(Box, FVector(40, 0, 200), FVector(10, 140, 90), FRotator(-30, 0, 0), FLinearColor(0.08f, 0.12f, 0.35f));    // solar panel
-		P(Box, FVector(0, 9, 420), FVector(40, 2, 60), R0, Orange, 1.5f);                                            // ID plate
+		P(Box, FVector(20, 0, 200), FVector(10, 140, 90), FRotator(-30, 0, 0), FLinearColor(0.08f, 0.12f, 0.35f));    // solar panel, on the mast
+		P(Box, FVector(0, 8, 420), FVector(40, 2, 60), R0, Orange, 1.5f);                                            // ID plate
 		P(Sph, FVector(0, 0, 610), FVector(24, 24, 24), R0, BuildTint, 14.0f, TEXT("Blink"));
 		break;
 
@@ -1874,8 +1901,8 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 	case EMarsPropKind::ScienceBuoy:
 		P(Cyl, FVector(0, 0, 0), FVector(180, 180, 260), R0, FLinearColor(0.8f, 0.8f, 0.78f));
 		P(Cyl, FVector(0, 0, 140), FVector(200, 200, 20), R0, Gold);
-		P(Box, FVector(0, 380, 0), FVector(120, 520, 6), R0, FLinearColor(0.08f, 0.12f, 0.35f));
-		P(Box, FVector(0, -380, 0), FVector(120, 520, 6), R0, FLinearColor(0.08f, 0.12f, 0.35f));
+		P(Box, FVector(0, 345, 0), FVector(120, 520, 6), R0, FLinearColor(0.08f, 0.12f, 0.35f));                    // solar wings, on the body
+		P(Box, FVector(0, -345, 0), FVector(120, 520, 6), R0, FLinearColor(0.08f, 0.12f, 0.35f));
 		P(Cyl, FVector(0, 0, 300), FVector(8, 8, 300), R0, Steel);
 		P(Sph, FVector(0, 0, 460), FVector(40, 40, 40), R0, Cyan, 14.0f, TEXT("Blink"));
 		P(Box, FVector(92, 0, 20), FVector(4, 80, 60), R0, Orange, 1.5f);
@@ -1892,11 +1919,11 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 			P(Cyl, FVector(-1100.0f + i * 400.0f, 0, 0), FVector(620, 620, 40), FRotator(90, 0, 0), Steel);
 		}
 		P(Box, FVector(-500, 0, 0), FVector(3200, 120, 120), R0, Steel);                                           // truss
-		P(Box, FVector(-400, 1400, 0), FVector(500, 2000, 10), FRotator(0, 0, 8), FLinearColor(0.08f, 0.12f, 0.35f));
+		P(Box, FVector(-400, 1050, 0), FVector(500, 2000, 10), FRotator(0, 0, 8), FLinearColor(0.08f, 0.12f, 0.35f));   // intact wing, on the truss
 		P(Box, FVector(-400, -1250, 200), FVector(500, 1500, 10), FRotator(0, 15, -25), FLinearColor(0.08f, 0.12f, 0.35f)); // torn wing
-		P(Cyl, FVector(1250, 0, 0), FVector(420, 420, 80), FRotator(90, 0, 0), Dark);                              // docking ring
-		P(Cyl, FVector(1300, 0, 0), FVector(360, 360, 20), FRotator(90, 0, 0), Yellow, 2.0f);
-		P(Sph, FVector(0, 0, 330), FVector(40, 40, 40), R0, Red, 12.0f, TEXT("Blink"));
+		P(Cyl, FVector(1235, 0, 0), FVector(420, 420, 80), FRotator(90, 0, 0), Dark);                              // docking ring, on the hull
+		P(Cyl, FVector(1280, 0, 0), FVector(360, 360, 20), FRotator(90, 0, 0), Yellow, 2.0f);
+		P(Sph, FVector(0, 0, 316), FVector(40, 40, 40), R0, Red, 12.0f, TEXT("Blink"));
 		P(Box, FVector(300, 305, 0), FVector(800, 6, 80), R0, Orange, 1.0f);                                     // ID band
 		P(Box, FVector(-2300, 0, 0), FVector(400, 300, 300), R0, Dark);                                          // reactor
 		break;
@@ -1906,7 +1933,7 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		P(Box, FVector(0, 0, 0), FVector(220, 160, 160), R0, FLinearColor(0.85f, 0.85f, 0.85f));
 		P(Box, FVector(0, 0, 0), FVector(230, 30, 170), R0, Red, 2.0f);
 		P(Box, FVector(0, 0, 0), FVector(230, 170, 30), R0, Red, 2.0f);
-		P(Sph, FVector(0, 0, 100), FVector(24, 24, 24), R0, Green, 12.0f, TEXT("Blink"));
+		P(Sph, FVector(0, 0, 93), FVector(24, 24, 24), R0, Green, 12.0f, TEXT("Blink"));                      // beacon, on the lid
 		break;
 
 	case EMarsPropKind::StarField:
@@ -2041,10 +2068,16 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 				P(Box, FVector(0, Side * (Wd * 0.5f - 1.0f), Z + 7.5f), FVector(L, 2.0f, 5.0f), R0, FLinearColor(0.78f, 0.79f, 0.8f));   // tray lip
 			}
 			P(Box, FVector(0, 0, Z + 46.0f), FVector(L - 12.0f, 6.0f, 2.0f), R0, FLinearColor(0.6f, 0.25f, 1.0f), 9.0f);  // UV bar
+			// Hung from the tray above (or the top frame) on two drop rods - it used to hover on nothing.
+			const float Above = t < 2 ? Z + 56.0f : 200.0f;
+			for (const float Hx : { -L * 0.3f, L * 0.3f })
+			{
+				P(Box, FVector(Hx, 0, (Z + 47.0f + Above) * 0.5f), FVector(2.0f, 2.0f, Above - Z - 47.0f + 0.5f), R0, Steel);
+			}
 			P(Cyl, FVector(0, Wd * 0.5f - 4.0f, Z + 10.0f), FVector(3.0f, 3.0f, L), FRotator(90.0f, 0, 0), FLinearColor(0.2f, 0.45f, 0.9f)); // water line
 		}
-		P(Box, FVector(0, 0, 205.0f), FVector(L, Wd, 6.0f), R0, Steel);
-		P(Box, FVector(L * 0.5f + 1.0f, 0, 190.0f), FVector(1.0f, 30.0f, 10.0f), R0, ScreenGreen, 2.0f);         // tray monitor
+		P(Box, FVector(0, 0, 203.0f), FVector(L, Wd, 6.0f), R0, Steel);                                           // top frame, on the posts
+		P(Box, FVector(L * 0.5f + 0.5f, 0, 198.0f), FVector(1.0f, 30.0f, 10.0f), R0, ScreenGreen, 2.0f);         // tray monitor, on the frame
 		break;
 	}
 
@@ -2138,8 +2171,8 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		P(Cyl, FVector(16.0f, 15.0f, 118.0f), FVector(3.2f, 3.2f, 2.4f), AlongX, SmRed);                            // purge valve
 		Limb(FVector(15.0f, -10.0f, 123.0f), FVector(10.0f, -17.0f, 109.0f), 3.0f, SmBlue);                         // umbilicals
 		Limb(FVector(15.0f, 10.0f, 123.0f), FVector(10.0f, 17.0f, 109.0f), 3.0f, SmRed);
-		P(Box, FVector(18.5f, -13.0f, 141.0f), FVector(0.4f, 11.0f, 2.6f), R0, FLinearColor(0.9f, 0.9f, 0.87f));     // name tag
-		P(Box, FVector(18.7f, -13.5f, 141.2f), FVector(0.1f, 7.5f, 0.7f), R0, Dark);
+		P(Box, FVector(14.7f, -9.0f, 139.0f), FVector(0.4f, 11.0f, 2.6f), R0, FLinearColor(0.9f, 0.9f, 0.87f));      // name tag, on the chest plate
+		P(Box, FVector(14.9f, -9.5f, 139.2f), FVector(0.1f, 7.5f, 0.7f), R0, Dark);
 
 		// PLSS backpack: rounded top, cooling vents, antenna stub.
 		P(Box, FVector(-26.0f, 0, 133.0f), FVector(20.0f, 40.0f, 44.0f), R0, SmShell);
@@ -2312,7 +2345,7 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 			P(Box, FVector(10, i * 50.0f, 790), FVector(30, 40, 28), FRotator(-20, 0, 0), Dark);
 			P(Box, FVector(25, i * 50.0f, 785), FVector(2, 34, 22), FRotator(-20, 0, 0), FLinearColor(1.0f, 0.93f, 0.8f), 30.0f);
 		}
-		P(Sph, FVector(0, 0, 815), FVector(10, 10, 10), R0, Red, 10.0f, TEXT("Blink"));
+		P(Sph, FVector(0, 0, 809), FVector(10, 10, 10), R0, Red, 10.0f, TEXT("Blink"));                        // on the crossbar
 		break;
 
 	case EMarsPropKind::DockingCollar:
@@ -2325,9 +2358,11 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		P(Box, FVector(20, 0, H + 25.0f), FVector(40, W + 100, 50), R0, Col);
 		for (int32 k = 0; k < 4; ++k)
 		{
-			P(Box, FVector(42.0f + k * 6.0f, -W * 0.5f - 10.0f, H * 0.5f), FVector(4, 20, H + 30), R0, Dark);
-			P(Box, FVector(42.0f + k * 6.0f, W * 0.5f + 10.0f, H * 0.5f), FVector(4, 20, H + 30), R0, Dark);
-			P(Box, FVector(42.0f + k * 6.0f, 0, H + 10.0f), FVector(4, W + 40, 20), R0, Dark);
+			// Accordion seal: folds touching each other, alternately proud and recessed (they used to float apart).
+			const float Fold = (k % 2) ? 4.0f : 0.0f;
+			P(Box, FVector(42.0f + k * 4.0f, -W * 0.5f - 10.0f - Fold * 0.5f, H * 0.5f), FVector(4.2f, 20 + Fold, H + 30 + Fold), R0, Dark);
+			P(Box, FVector(42.0f + k * 4.0f, W * 0.5f + 10.0f + Fold * 0.5f, H * 0.5f), FVector(4.2f, 20 + Fold, H + 30 + Fold), R0, Dark);
+			P(Box, FVector(42.0f + k * 4.0f, 0, H + 10.0f + Fold * 0.5f), FVector(4.2f, W + 40 + Fold * 2.0f, 20 + Fold), R0, Dark);
 		}
 		for (int32 b = 0; b < 8; ++b)
 		{
@@ -2349,7 +2384,7 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		{
 			P(Box, FVector(14, -80.0f + k * 18.0f, 85), FVector(6, 10, 1.5f), FRotator(-8, 0, 0), k % 3 ? FLinearColor(0.2f, 0.6f, 0.3f) : Amber, 3.0f, k % 4 == 0 ? FName(TEXT("Blink")) : FName());
 		}
-		P(Box, FVector(-20, 0, 160), FVector(10, 200, 140), R0, Dark);                                                  // monitor frame wall
+		P(Box, FVector(-20, 0, 157), FVector(10, 200, 154), R0, Dark);                                                  // monitor frame wall, standing on the desk
 		int32 Idx = 0;
 		for (int32 row = 0; row < 2; ++row)
 		{
@@ -2516,7 +2551,7 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		P(Box, FVector(X0 + 4.0f, -(Wd * 0.5f - 6.0f), Ht * 0.62f - 3.0f), FVector(3, 4, 12), R0, Steel);            // conduit clamp
 		if (BuildTint.R > 0.5f)
 		{
-			P(Box, FVector(0, 0, Ht - 2.5f), FVector(16, 7, 3), R0, Dark);                                           // lamp housing
+			P(Box, FVector(0, 0, Ht - 2.0f), FVector(16, 7, 4), R0, Dark);                                           // lamp housing, flush on the ceiling
 			P(Box, FVector(0, 0, Ht - 4.6f), FVector(12, 4.5f, 1.4f), R0, FLinearColor(1.0f, 0.86f, 0.62f), 2.5f);   // lens
 			for (const float Cx : { -5.0f, 0.0f, 5.0f })
 			{
@@ -2560,8 +2595,9 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		for (const float Side : { -1.0f, 1.0f })
 		{
 			Q(Box, FVector(Run * 0.5f, Side * (Wd * 0.5f - 3.0f), Rise * 0.5f + 2.0f), FVector(SlopeLen + 10.0f, 5.0f, 24.0f), FRotator(Slope, 0, 0), StStringer, false);
-			for (int32 i = 0; i <= Steps; i += 3)
+			for (int32 i = 0; i <= Steps; i = (i + 3 > Steps && i < Steps) ? Steps : i + 3)
 			{
+				// A post every third step, and always one at the top so the handrail never ends in mid-air.
 				const float X = FMath::Min(StepD * (i + 0.5f), Run - 4.0f), Z = StepH * FMath::Min(i + 1, Steps);
 				Q(Cyl, FVector(X, Side * (Wd * 0.5f - 3.0f), Z + 48.0f), FVector(3.6f, 3.6f, 96.0f), R0, StRail, true);   // posts
 			}
@@ -2637,9 +2673,20 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		}
 		P(Cyl, FVector(30, 22, 101), FVector(6, 6, 3), FRotator(-14, 0, 0), ObTrim);                   // trackball
 		// Articulated arm and the sensor head.
-		P(Cyl, FVector(-14, 0, 112), FVector(9, 9, 36), R0, ObBody);
+		// Every joint touches the next part (the arm used to float 11 cm above the turntable).
+		for (const float Sy : { -18.0f, 18.0f })
+		{
+			P(Box, FVector(3, Sy, 102), FVector(5, 7, 20), R0, ObTrim);                                  // screen stands (screens used to hover)
+		}
+		P(Cyl, FVector(-14, 0, 111), FVector(9, 9, 38), R0, ObBody);                                   // mast (stands on the body)
 		P(Cyl, FVector(-14, 0, 132), FVector(13, 13, 6), R0, ObTrim);                                  // turntable
-		P(Box, FVector(4, 0, 146), FVector(44, 8, 8), FRotator(-12, 0, 0), ObBody);                    // arm
+		P(Cyl, FVector(-14, 0, 140), FVector(7, 7, 12), R0, ObBody);                                   // riser
+		P(Cyl, FVector(-14, 0, 149), FVector(11, 11, 13), FRotator(0, 0, 90), ObTrim);                 // elevation joint
+		for (const float Side : { -1.0f, 1.0f })
+		{
+			P(Box, FVector(-14, Side * 7.5f, 149), FVector(8, 1.5f, 12), R0, ObBody);                    // joint cheeks
+		}
+		P(Box, FVector(5, 0, 150.5f), FVector(38, 7, 7), FRotator(5, 0, 0), ObBody);                   // arm (runs into the barrel)
 		P(Cyl, FVector(28, 0, 152), FVector(18, 18, 30), FRotator(-90, 0, 0), ObBody);                  // head barrel
 		P(Cyl, FVector(43.5f, 0, 152), FVector(15, 15, 1.5f), FRotator(-90, 0, 0), ObLens, 0.6f);       // lens
 		P(Cyl, FVector(44.3f, 0, 152), FVector(17.5f, 17.5f, 1.2f), FRotator(-90, 0, 0), ObTrim);       // lens hood ring
@@ -2665,16 +2712,20 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 			const float Z = 50.0f + n * (ColH - 120.0f) / 6.0f;
 			P(Cyl, FVector(0, 0, Z), FVector(50, 50, 3), R0, CoNode, 1.2f, TEXT("Pulse"));              // telemetry node rings
 		}
+		// Radial cooling fins standing on the plinth and carrying the top cap (they used to float round the glass,
+		// clear of both), heat pipes from the cap into the manifold, and ducts from the manifold into the ceiling.
+		const float FinFrom = 24.0f, FinTo = ColH - 39.0f;
 		for (int32 f = 0; f < 12; ++f)
 		{
 			const float A = FMath::DegreesToRadians(f * 30.0f);
-			P(Box, FVector(FMath::Cos(A) * 40.0f, FMath::Sin(A) * 40.0f, 22 + (ColH - 60) * 0.5f), FVector(3, 12, ColH - 80), FRotator(0, f * 30.0f, 0), CoFin);
+			P(Box, FVector(FMath::Cos(A) * 38.5f, FMath::Sin(A) * 38.5f, (FinFrom + FinTo) * 0.5f), FVector(13, 3, FinTo - FinFrom), FRotator(0, f * 30.0f, 0), CoFin);
 		}
 		P(Cyl, FVector(0, 0, ColH - 32), FVector(86, 86, 14), R0, CoBody);                             // top cap
 		for (int32 p = 0; p < 4; ++p)
 		{
 			const float A = FMath::DegreesToRadians(45.0f + p * 90.0f);
-			P(Cyl, FVector(FMath::Cos(A) * 30.0f, FMath::Sin(A) * 30.0f, ColH + 10.0f), FVector(7, 7, 60), R0, CoFin);   // heat pipes
+			P(Cyl, FVector(FMath::Cos(A) * 30.0f, FMath::Sin(A) * 30.0f, ColH + 5.0f), FVector(7, 7, 60), R0, CoFin);   // heat pipes
+			P(Box, FVector(FMath::Cos(A) * 38.0f, FMath::Sin(A) * 38.0f, ColH + 66.0f), FVector(12, 12, 40), FRotator(0, 45.0f + p * 90.0f, 0), CoBody);   // ceiling ducts
 		}
 		P(Cyl, FVector(0, 0, ColH + 40.0f), FVector(110, 110, 12), R0, CoBody);                       // ceiling manifold
 		// Interface lectern in front (+X).
@@ -2721,14 +2772,21 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		P(Cyl, FVector(-40, 120, 80), FVector(3, 3, 156), R0, Steel);
 		P(Cone, FVector(-40, 120, 162), FVector(32, 32, 22), R0, FLinearColor(0.9f, 0.82f, 0.68f));
 		P(Sph, FVector(-40, 120, 156), FVector(8, 8, 6), R0, FLinearColor(1.0f, 0.85f, 0.6f), 2.5f);
-		P(Box, FVector(-62, 0, 128), FVector(24, 150, 3), R0, LsWood);
+		// Wall shelf on two slotted standards that come up from behind the couch (it used to hover on nothing).
+		P(Box, FVector(-66, 0, 128), FVector(26, 150, 3), R0, LsWood);
+		for (const float Sy : { -60.0f, 60.0f })
+		{
+			P(Box, FVector(-77.5f, Sy, 122.5f), FVector(3, 3, 75), R0, Steel);                          // standard
+			P(Box, FVector(-70, Sy, 124.5f), FVector(16, 2, 5), FRotator(-12, 0, 0), Steel);            // bracket
+		}
 		for (int32 b = 0; b < 9; ++b)
 		{
 			const FLinearColor Book = (b % 3 == 0) ? FLinearColor(0.5f, 0.15f, 0.12f) : (b % 3 == 1) ? FLinearColor(0.15f, 0.25f, 0.45f) : FLinearColor(0.7f, 0.62f, 0.4f);
-			P(Box, FVector(-62, -60.0f + b * 6.0f, 141), FVector(18, 4.6f, 22.0f + (b % 4) * 2.0f), FRotator(0, 0, b == 8 ? 14.0f : 0.0f), Book);
+			const float BookH = 22.0f + (b % 4) * 2.0f;
+			P(Box, FVector(-62, -60.0f + b * 6.0f, 129.5f + BookH * 0.5f), FVector(18, 4.6f, BookH), FRotator(0, 0, b == 8 ? 14.0f : 0.0f), Book);
 		}
-		P(Box, FVector(-62, 40, 142), FVector(3, 22, 18), FRotator(-10, 0, 0), Dark);                  // photo frame
-		P(Box, FVector(-60.8f, 40, 142.2f), FVector(0.4f, 18, 14), FRotator(-10, 0, 0), FLinearColor(0.75f, 0.6f, 0.45f));
+		P(Box, FVector(-62, 40, 139.5f), FVector(3, 22, 18), FRotator(-10, 0, 0), Dark);                // photo frame, on the shelf
+		P(Box, FVector(-60.8f, 40, 139.7f), FVector(0.4f, 18, 14), FRotator(-10, 0, 0), FLinearColor(0.75f, 0.6f, 0.45f));
 		break;
 	}
 
@@ -2775,7 +2833,7 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 		}
 		// Weather head at the top of the mast.
 		P(Box, FVector(0, 0, 612), FVector(18, 18, 22), R0, AmBox);
-		P(Cyl, FVector(0, 0, 632), FVector(3, 3, 20), R0, AmSteel);
+		P(Cyl, FVector(0, 0, 640), FVector(3, 3, 36), R0, AmSteel);                                     // carries the vane and the light
 		for (int32 c = 0; c < 3; ++c)
 		{
 			const float A = FMath::DegreesToRadians(c * 120.0f);
@@ -2783,7 +2841,7 @@ TArray<UStaticMeshComponent*> AMarsPropBuilder::BuildPropParts(USceneComponent* 
 			P(Sph, FVector(FMath::Cos(A) * 20.0f, FMath::Sin(A) * 20.0f, 642), FVector(7, 7, 6), R0, AmBox);   // anemometer cups
 		}
 		P(Box, FVector(-12, 0, 652), FVector(26, 2, 10), R0, AmSteel);                                   // wind vane
-		P(Sph, FVector(0, 0, 662), FVector(7, 7, 7), R0, Red, 6.0f, TEXT("Blink"));                     // aviation light
+		P(Sph, FVector(0, 0, 661), FVector(7, 7, 7), R0, Red, 6.0f, TEXT("Blink"));                     // aviation light
 		// Relay box with whips, small dish.
 		P(Box, FVector(38, 0, 410), FVector(26, 30, 40), R0, AmBox);
 		P(Box, FVector(51.5f, 0, 418), FVector(0.4f, 20, 8), R0, Dark);

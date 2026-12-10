@@ -42,13 +42,13 @@ namespace
 			TEXT("HINT // IN THE SHAFT: it is not real, but the shock is. Shoot it and it dissolves. Treat the infection at the Med-Bay to stop them.") },
 		{ TEXT("Floor2Stairs"),
 			TEXT("This stairwell goes up to the upper deck. That's where I live, more or less. Observation deck, my core, a garden with an actual sky over it. Come on up."),
-			TEXT("HINT // UPPER DECK: take the stairs (or the vent chute ladder from the crew quarters) up to Floor 2.") },
+			TEXT("HINT // UPPER DECK: the stairwell door is in junction J-4's north wall. The V-2 vent chute (small hatch in J-4, crouch with C) has a ladder too.") },
 		{ TEXT("UpperDeck"),
 			TEXT("Welcome upstairs. Observation deck's at the end with the big window, my core is the room that hums, the lounge is Okafor's old place, and the dome has the garden. The roof hatch is in my room, suit only."),
 			TEXT("HINT // UPPER DECK: Observation Deck (scanner), A.R.I.A. Core (talk, intercept signals, roof hatch), Crew Lounge (logs, bunk), Upper Bio-Dome (oxygen garden).") },
 		{ TEXT("Ladder"),
-			TEXT("Ladder. W to climb, S to go down, and just keep pushing W at the top to step off. Three points of contact, like they taught you."),
-			TEXT("HINT // LADDER: W climbs, S descends, A/D lets go. Keep holding W at the top to step off.") },
+			TEXT("Ladder. Face the rungs, W to climb, S to go down, and keep pushing W at the top to step off. Coming down, just walk onto it and hold W. Three points of contact, like they taught you."),
+			TEXT("HINT // LADDER: face the rungs and hold W to climb; S goes back. From the top, step on and hold W to climb down. Keep going at either end to step off. A/D lets go.") },
 		{ TEXT("ObservationDeck"),
 			TEXT("That's my favourite window. The scanner cycles weather, the next site on the horizon, and alerts. Find a site you like and hold the button, I'll put a beacon on it for the rover."),
 			TEXT("HINT // OBSERVATION DECK: E cycles WEATHER / HORIZON / ALERTS. On HORIZON, hold E to mark the next site on your compass.") },
@@ -79,6 +79,21 @@ namespace
 		{ TEXT("PhantomHit"),
 			TEXT("Hey. That wasn't real. No wound, no blood. But your body believes it, and that adds up. Breathe, slow down, and get yourself to the Med-Bay when you can."),
 			TEXT("HINT // PSYCHOSOMATIC SHOCK: hallucinations cannot wound you, but each shock stacks up. Treat your condition to stop them.") },
+		{ TEXT("Radiation"),
+			TEXT("That clicking is the dosimeter. You're in a radiation field. Walls between you and the source cut it down, so use them. Your suit shield soaks some up but it fills like a sponge. Amifostine before a long run helps."),
+			TEXT("HINT // RADIATION: bulkheads between you and the source cut the dose. The suit SHIELD saturates (reset at the EVA rack). Amifostine halves the injury for hours.") },
+		{ TEXT("Wreck"),
+			TEXT("You're inside a wreck now. Everything in here is bent, dark and hot. Find the objective, hold E to work it free, and remember the way you came in. It might not be there on the way out."),
+			TEXT("HINT // WRECK: hold E on the objective to take it. Crouch (C) through crawl trunks. There is always a second way out.") },
+		{ TEXT("WreckCollapse"),
+			TEXT("The way you came in is gone. Don't panic, there's always a second way out of a wreck. A crawl trunk or a hull break, close to where you're standing. Crouch, keep low, and follow the air to daylight."),
+			TEXT("HINT // COLLAPSE: the entry corridor came down. The second exit is near the objective: a crawl trunk or hull break (crouch, C).") },
+		{ TEXT("TightSpace"),
+			TEXT("Hey. Breathe with me. Tight spaces wind you up, that's just your body being dramatic. Stop for a second. Slow breath in, slow breath out. Then keep going."),
+			TEXT("HINT // TIGHT SPACE: the squeeze raises panic and narrows your view. Stand still for a few seconds to steady your breathing.") },
+		{ TEXT("RoverService"),
+			TEXT("This terminal reads every system on the rover. Tap to pick one, hold to fix it. Tracks and plating want spare parts for a full overhaul, everything else just wants your time. Long runs on a worn rover end badly."),
+			TEXT("HINT // RV-1 SERVICE: park on the bay. Tap E to pick a subsystem, hold E to service it. Tracks and hull need SPARE PARTS for a full fix.") },
 	};
 
 	TSet<FName>& SessionHints()
@@ -108,7 +123,7 @@ bool MarsHints::HasSeen(FName Situation)
 	return Tags.Contains(Situation.ToString());
 }
 
-bool MarsHints::Trigger(const UObject* WorldContext, FName Situation)
+bool MarsHints::Trigger(const UObject* WorldContext, FName Situation, bool bSpeak)
 {
 	const FMarsHintDef* Def = nullptr;
 	for (const FMarsHintDef& D : HintDefs)
@@ -131,7 +146,8 @@ bool MarsHints::Trigger(const UObject* WorldContext, FName Situation)
 		Settings.SeenHints += (Settings.SeenHints.IsEmpty() ? FString() : FString(TEXT(","))) + Situation.ToString();
 		Settings.Save();
 	}
-	if (UAriaSubsystem* Aria = World->GetSubsystem<UAriaSubsystem>())
+	UAriaSubsystem* Aria = bSpeak ? World->GetSubsystem<UAriaSubsystem>() : nullptr;
+	if (Aria)
 	{
 		Aria->SayHint(Def->Aria);
 	}

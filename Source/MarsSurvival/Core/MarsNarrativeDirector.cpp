@@ -30,6 +30,7 @@
 #include "Stations/MarsUpperDeckStations.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "World/MarsKeepsake.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -469,14 +470,14 @@ void UMarsNarrativeDirector::BuildSteps()
 
 	// ---- Sol 10 (v2): the MERIDIAN - Ares-III's supply ship, and the waveguide in its engine room ----
 	{
-		FMarsStoryStep& S = Step(TEXT("The lander's cryo-pump is cracked and its waveguide is slag. Drive north to the MERIDIAN, Ares-III's crashed supply ship (beacon MERIDIAN)."), NAME_None, AMarsWreck::StaticClass(), AMarsWreck::KindTag(EMarsWreckKind::Meridian),
+		FMarsStoryStep& S = Step(TEXT("The lander's cryo-pump is cracked and its waveguide is slag. Drive south to the MERIDIAN, Ares-III's crashed supply ship (beacon MERIDIAN)."), NAME_None, AMarsWreck::StaticClass(), AMarsWreck::KindTag(EMarsWreckKind::Meridian),
 			TEXT("A.R.I.A.: There she is. On her side in the sand. The cargo breach is your way in. Stay close to the walls, and talk to me."),
 			NearWreck(AMarsWreck::KindTag(EMarsWreckKind::Meridian), 4800.0f));
 		S.bAddedV2 = true;
 		S.OnStart = [WreckPrep](UWorld* W)
 		{
 			UMarsNarrativeDirector::Report(W, TEXT("Located_MERIDIAN"));
-			Say(W, TEXT("A.R.I.A.: Bad news: that cryo-pump is cracked, and the waveguide's melted. Good news, sort of: the Meridian went down a kilometre north of us. Her engine room has both. Her reactor is open. I've put her on your compass."));
+			Say(W, TEXT("A.R.I.A.: Bad news: that cryo-pump is cracked, and the waveguide's melted. Good news, sort of: the Meridian went down a kilometre south of us. Her engine room has both. Her reactor is open. I've put her on your compass."));
 			WreckPrep(W, EMarsWreckKind::Meridian);
 		};
 	}
@@ -675,6 +676,92 @@ TArray<FString> UMarsNarrativeDirector::GetStoryLinesSoFar() const
 		}
 	}
 	return Lines;
+}
+
+TArray<FString> UMarsNarrativeDirector::GetMissionLog() const
+{
+	TArray<FString> Out;
+	// Objectives, by Sol. The routine / sleep beats are bookkeeping, not mission entries.
+	const int32 Last = bFreeRoam ? Steps.Num() - 1 : FMath::Min(StepIndex, Steps.Num() - 1);
+	int32 LastSol = INDEX_NONE;
+	for (int32 i = 0; i <= Last; ++i)
+	{
+		const FMarsStoryStep& S = Steps[i];
+		const bool bCurrent = i == StepIndex && !bFreeRoam;
+		if ((S.bDowntime || S.bSleep) && !bCurrent)
+		{
+			continue;
+		}
+		if (S.Sol != LastSol)
+		{
+			Out.Add(FString::Printf(TEXT("#SOL %d"), S.Sol));
+			LastSol = S.Sol;
+		}
+		Out.Add(FString::Printf(TEXT("%s %s"), bCurrent ? TEXT("[>]") : TEXT("[x]"), *S.Text));
+	}
+	if (bFreeRoam)
+	{
+		Out.Add(TEXT("#FREE ROAM"));
+		Out.Add(TEXT("[>] ") + GetFreeRoamOrder());
+	}
+
+	// Expedition record: what is out there and what you brought back.
+	TArray<FString> Field;
+	if (HasFired(TEXT("RoverBoarded")))
+	{
+		Field.Add(FString::Printf(TEXT("RV-1 rover driven%s%s"), HasFired(TEXT("RoverServiced")) ? TEXT(", serviced") : TEXT(""), HasFired(TEXT("RoverUnloaded")) ? TEXT(", cargo unloaded") : TEXT("")));
+	}
+	for (const TCHAR* Site : { TEXT("KESTREL"), TEXT("MERIDIAN"), TEXT("TETHYS") })
+	{
+		if (HasFired(FName(*FString::Printf(TEXT("Located_%s"), Site))))
+		{
+			Field.Add(FString::Printf(TEXT("Wreck site %s located and surveyed"), Site));
+		}
+	}
+	if (HasFired(TEXT("Analysed_IceCore")))
+	{
+		Field.Add(TEXT("Ice core analysed at the Xenolab"));
+	}
+	if (HasFired(TEXT("Analysed_DeepCore")))
+	{
+		Field.Add(TEXT("Deep core analysed at the Xenolab"));
+	}
+	if (HasFired(TEXT("ReachedUpperDeck")))
+	{
+		Field.Add(TEXT("Upper deck reached"));
+	}
+	if (Field.Num() > 0)
+	{
+		Out.Add(TEXT("#EXPEDITION RECORD"));
+		for (const FString& F : Field)
+		{
+			Out.Add(TEXT("- ") + F);
+		}
+	}
+
+	if (LogTitles.Num() > 0)
+	{
+		Out.Add(FString::Printf(TEXT("#RECOVERED LOGS (%d)"), LogTitles.Num()));
+		for (const FString& T : LogTitles)
+		{
+			Out.Add(TEXT("- ") + T);
+		}
+	}
+
+	TArray<FString> Personal;
+	for (const EMarsKeepsake K : { EMarsKeepsake::MotherLetter, EMarsKeepsake::NieceDrawing, EMarsKeepsake::ConsentForm })
+	{
+		if (HasFired(AMarsKeepsake::GetEvent(K)))
+		{
+			Personal.Add(TEXT("- ") + AMarsKeepsake::GetTitle(K));
+		}
+	}
+	if (Personal.Num() > 0)
+	{
+		Out.Add(TEXT("#PERSONAL"));
+		Out.Append(Personal);
+	}
+	return Out;
 }
 
 bool UMarsNarrativeDirector::IsTruthRevealed() const

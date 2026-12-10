@@ -44,7 +44,7 @@ protected:
 	virtual FReply NativeOnMouseWheel(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 private:
-	enum class EItem : uint8 { Resume, Load, Settings, Restart, QuitMenu, QuitDesktop, FreeRoam, Personnel };
+	enum class EItem : uint8 { Resume, Load, Settings, Restart, QuitMenu, QuitDesktop, FreeRoam, Personnel, MissionLog };
 
 	void Activate(int32 Index);
 	void Beep(float Pitch) const;
@@ -53,7 +53,13 @@ private:
 	static bool NeedsConfirm(EItem Item);
 	void PaintStatus(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2D& Pos, const FVector2D& PanelSize) const;
 	void PaintPersonnel(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2D& Pos, const FVector2D& PanelSize) const;
+	/** Mission / expedition log: objectives by Sol, expedition record, recovered logs and personal items. Wheel / W S scroll. */
+	void PaintMissionLog(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geo, const FVector2D& Pos, const FVector2D& PanelSize) const;
 	bool bShowPersonnel = false;
+	bool bShowLog = false;
+	/** Lines scrolled up from the newest entry (0 = the log ends at the bottom of the panel). */
+	int32 LogScroll = 0;
+	mutable int32 LogMaxScroll = 0;
 
 	TArray<EItem> Items;
 	int32 Selected = 0;

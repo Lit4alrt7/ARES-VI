@@ -94,9 +94,15 @@ Release builds and friends' copies have no key, so the local conversation core a
 - **Earth archive.** Seventeen short, real stories from spaceflight and exploration history (Gagarin, Tereshkova, Leonov, Gemini 8, Apollo 8/11/13, Skylab 4, Salyut 7, Krikalev, Polyakov, Mir 1997, Scott Kelly, Hadfield, Mars-500, Shackleton's Endurance, the ISS). Naming a mission or person picks that story (the longest matching key wins, so "first man on the moon" is Apollo 11, not Gagarin). "Tell me more" walks on through the archive. Feelings replies for fear, loneliness, sadness, tiredness, anger and boredom carry a short historical parallel every other time, slotted in before any closing question. Every entry is paraphrased from the historical record; the only quoted word is Gagarin's "Poyekhali".
 - **Banter.** Flirting, compliments and teasing ("your voice is lovely", "do you like me?", "dinner when we get out of here?", "how cute am I?", "goodnight, beautiful") get playful, warm, witty replies with a little affectionate poise (`FAriaDialogueCore::AnswerFlirt`), grouped by what was said: her voice, looks, a date, thinking of you, charm, something sweet, a hug or kiss, a crush or proposal. A **rapport** score (0–10) rises with flirting and kindness and drops with insults; general flirting gets warmer across three tiers as it rises. Two firm rules: anything explicit gets a good-humoured deflection ("Banter, yes. The rest stays in your imagination."), and during a breach, low SpO2, stage 3–4, a solar storm or low suit O2 she parks it ("Flirt later. Breathe now."). "Why?" and "tell me more" follow up on banter too.
 - **Casual talk.** Slang and dropped letters are understood ("how you doin", "wyd", "hbu", "whatcha", "what's good"). "How you doing?" gets a relaxed, confident answer, and "how you talking?" / "why you talking like that?" gets her teasing back about her own voice ("Low and slow, so you'd actually listen. Is it working?").
-- **One-time hints** (`MarsHints`, `UAriaSubsystem::SayHint`). The first time something new happens (a round through the hull, the maintenance shaft, a jammed or broken vent hatch, the first psychosomatic strike, the shaft ambush) she explains how to handle it, ahead of routine chatter, with a HINT line on the HUD. Once per player profile.
+- **One-time hints** (`MarsHints`, `UAriaSubsystem::SayHint`). The first time something new happens (a round through the hull, the maintenance shaft, a jammed or broken vent hatch, the first psychosomatic strike, the shaft ambush, rising radiation, the first wreck and its collapse, a bad squeeze in a tight space, a worn rover at the service bay) she explains how to handle it, ahead of routine chatter, with a HINT line on the HUD. Once per player profile. Where she already has a scripted line for the moment (inside a wreck), only the HUD line appears, so she never says the same thing twice.
+- **Expeditions and the base acting up.** Four topics read live state:
+  - *Wrecks:* inside one, which section you are in, whether you have the objective yet, the dose rate and the way out ("which way out?" is answered straight away). Outside, the KESTREL, MERIDIAN and TETHYS briefings in order, then the pre-run checklist with the rover's current readiness, the collapse warning and the Salyut 7 parallel; "tell me more" walks through them.
+  - *Radiation:* the dose rate, level, total dose and suit shield, with advice (bulkheads, time, the EVA rack, amifostine) or, at background levels, a fact (Mars's daily dose, the Apollo light flashes).
+  - *Tight spaces:* if you are squeezed right now, she talks you through steadying your breathing (with the Leonov airlock story); otherwise general advice.
+  - *Disturbances:* she keeps the last five minutes of `UMarsDirector` events and answers about the one you mean ("the lights went out" → a reroute, "they flickered" → a stutter, "footsteps upstairs", "who closed my locker", "is the hatch jammed"), naming the room. A bare "was that you?" is about the latest one, and the answer depends on whether it was her: an apology for load balancing, or a flat "No". With nothing on her board she says so, or treats it as the creature.
+  - The rover topic adds readiness and the most worn subsystem.
 
-`MarsAriaProbe` (console) runs a scripted chat of about 65 casual lines through the core and logs the transcript, for checking quality after edits. It ends with one morale line per trigger.
+`MarsAriaProbe` (console) runs a scripted chat of about 95 casual lines through the core and logs the transcript, for checking quality after edits. It ends with one morale line per trigger.
 
 ## Morale support
 
@@ -106,7 +112,7 @@ Release builds and friends' copies have no key, so the local conversation core a
 |---|---|
 | `breach` | An unsealed hull breach |
 | `air` | SpO2 below 90 %, suit O2 below 25 %, or CO2 above 5,000 ppm |
-| `fear` | Stress (biometric panic) at 50 % or more, or heart rate above 118 |
+| `fear` | Stress (biometric panic) at 50 % or more, heart rate above 118, or claustrophobic dread at 55 % or more |
 | `tired` | Fatigue at 70 % or more |
 | `sick` | Disease stage 2 or worse, or badly late on medication |
 | `lonely` | 20 minutes without a word at the terminal (from Sol 2) |

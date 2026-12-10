@@ -20,7 +20,7 @@ Open the console with the backtick key (`` ` ``) during play.
 | `MarsGoTo <module> <x> <y> <yaw> [pitch]` | Teleport inside a module (yaw relative to the module, optional look pitch) |
 | `MarsUse <seconds>` | Press, or hold, E on whatever you are looking at |
 | `MarsDoffSuit` | Take the suit off |
-| `MarsRoverTo <tag>` | Move the rover next to a surface site (for example `ICE_1`, `DRILL_BETA`, `CRATER`) |
+| `MarsRoverTo <tag> [standoff]` | Move the rover next to a surface site (for example `ICE_1`, `DRILL_BETA`, `CRATER`). With a standoff in cm it parks that far clear of the site's west edge, facing it (used for wreck shots) |
 | `MarsPlayLog <tag>` | Play an audio log (`LOG_R3`, `LOG_BETA`, `LOG_ARES3`, `LOG_CRATER`) |
 | `MarsMap` | Toggle the tactical map |
 | `MarsAria <text>` | Open the A.R.I.A. terminal and send a line (`+` for spaces, e.g. `MarsAria how+am+I?`) |
@@ -38,6 +38,15 @@ Open the console with the backtick key (`` ` ``) during play.
 | `MarsVentFault <0-3>` | Break the nearest vent hatch: 0 repair, 1 jammed actuator, 2 airflow fault, 3 damaged grille |
 | `MarsVentAmbush` | Crouch just inside the maintenance shaft and start the creature ambush |
 | `MarsResetHints` | Forget which situations A.R.I.A. has already explained, so the one-time hints come back |
+| `MarsRoute <module> <points>` | Walk a waypoint path the way a player would (steering and W only), in the module's local frame. Points are `x,y[,z]` separated by `/`; a trailing `c` crouches for that leg and `e` presses E on arrival (for example `MarsRoute V-2 0,200e/0,120c/0,40c`). Logs each waypoint, `MarsRoute DONE`, or `MarsRoute STUCK` after 4 s without progress |
+| `MarsAuditDoors` | List every solid object standing in a doorway or a floor/ceiling opening |
+| `MarsAuditProps` | Build every prop kind and list parts that touch nothing else (floating pieces) |
+| `MarsPick <x> <y>` | List every visible mesh on the view ray through that screen pixel, nearest first, including meshes without collision. Use it to find out what an object on screen is |
+| `MarsDisturb [kind]` | Make the base director act now: 0 power reroute, 1 light stutter, 2 sounds in the room, 3 equipment shift, 4 hatch jam; no argument lets the director pick |
+| `MarsTension` | Log the base director's state (escalation, comfort, shock, tension, next disturbance, favourite room) and the claustrophobia readings (cramped, dread, FOV narrowing, steadying) |
+| `MarsPause` | Open or close the pause menu (with `-AutoMissionLog` it opens on the mission log) |
+| `MarsDrop <cm>` | Lift the crew member straight up and let go, to test landing weight. Each landing logs `Landed: <speed> cm/s, weight <0-1>, surface <n>` |
+| `MarsDoseSpike <mSv/h>` | Add a hazard dose rate (0 clears it). Use it with a minigame or the CCTV open to test the interrupt guard (`Screen interrupted: ...` in the log) |
 
 ## Launch flags
 
@@ -48,6 +57,7 @@ Pass these on the command line, for example in `Play_MarsSurvival.bat` or **Addi
 | `-NoBriefing` | Skip the intro briefing |
 | `-StartAt=<module>` | Teleport into the first module whose name contains the text, for example `-StartAt=MED` |
 | `-AutoShot=<t1>,<t2>,…` | Take in-engine screenshots at the given times (saved to `Saved/Screenshots`) |
+| `-AutoClip=<start>,<seconds>` | Save every rendered frame in that window to `Saved/Screenshots/Clip/frame_NNNNN.png`, then log `AutoClip done`. Pair with `-BENCHMARK -FPS=24 -UseFixedTimeStep` for smooth, game-timed frames |
 | `-AutoSpin` | Rotate the view while auto-shooting |
 | `-AutoPauseAt=<t>` | Open the pause menu after `t` seconds |
 | `-OpenSettingsAt=<t>` | Open the settings panel on the main menu after `t` seconds |
@@ -58,7 +68,8 @@ Pass these on the command line, for example in `Play_MarsSurvival.bat` or **Addi
 | `-AutoTool` | Run the rover's tool arm automatically when a site is in range |
 | `-AutoLookAround` | Sweep the rover free-look camera |
 | `-EvaUnlocked` | Unlock EVA and the rover without playing the early story |
-| `-DevCmdAt=<t> -DevCmd=<cmd>` | Run a console command at time `t` (also `-DevCmd2At`/`-DevCmd2`, `-DevCmd3`). Underscores become spaces |
+| `-DevCmdAt=<t> -DevCmd=<cmd>` | Run a console command at time `t` (also `-DevCmd2At`/`-DevCmd2` up to `-DevCmd9`). Underscores become spaces and `\|` separates several commands, for example `-DevCmd=MarsTension\|MarsDisturb_0` |
+| `-LogFps` | Log the frame rate, the worst frame, the current module and the cramped / dread / base-tension readings every second |
 | `-AutoRecAt=<t>` / `-AutoRecPlay` | Open the rec console, and start the arcade game |
 | `-AutoWrist` | Raise the wrist computer on spawn |
 | `-EpiloguePage=<n>` | Open the epilogue on page `n` (timers freeze while it pauses the game) |
@@ -67,6 +78,8 @@ Pass these on the command line, for example in `Play_MarsSurvival.bat` or **Addi
 | `-SolarStormAt=<t>` | Start the catastrophic solar storm warning `t` seconds after play begins |
 | `-AutoMinigame` | Hands-on tasks play themselves (all six) |
 | `-NoHintSave` | A.R.I.A.'s one-time hints are remembered for this session only, so test runs don't use up the player's hints |
+| `-LogSteps` | Log every footstep: count, surface (0 deck, 1 regolith, 2 duct, 3 grating, 4 wreck), gain and module |
+| `-AutoMissionLog` | Show the mission log when the pause menu opens |
 
 These flags exist for screenshots and demos. Read the code that handles each one (search for `FParse::` in `Source/`) before relying on exact behaviour.
 
@@ -113,6 +126,24 @@ powershell -ExecutionPolicy Bypass -File Scripts\Capture-Media.ps1 -Scenes rover
 | `rover-bay` | Twelve stills around the docked rover. Frame 01, with the domes behind, is the source of `banner.jpg` |
 | `minigame-synthesis` | The medicine synthesis task |
 | `minigame-watering` (GIF) | The watering task playing itself |
+| `wreck-kestrel` | RV-1 at the KESTREL crash site, chase camera orbiting |
+| `keepsakes` | Reading Mom's letter and June's drawing in SEC-07; the MD-7B clipboard in the Med-Bay |
+| `mission-log` | The pause menu's MISSION LOG page, mid-campaign |
+| `clip-rover`, `clip-wreck`, `clip-station`, `clip-watering`, `clip-cctv`, `clip-creature` | 24 fps gameplay clips (see below) |
+
+### Smooth clips
+
+Scenes with a `Clip = @(start, length)` entry record **every frame** instead of timed stills. The script launches the game with `-AutoClip=<start>,<length> -BENCHMARK -FPS=24 -UseFixedTimeStep`: the engine advances exactly 1/24 s of game time per frame, however long each frame takes to render and save, so the result plays back smoothly at 24 fps. Frames go to `Saved\MediaClips\<scene>\` and are encoded to `Saved\MediaClips\<scene>.mp4` (H.264) plus a still `<scene>.jpg`. `Saved\` is git-ignored, so clips never bloat the repository.
+
+`Scripts\Build-Trailer.ps1` then cuts them:
+
+| Output | What |
+|---|---|
+| `Documentation\media\gameplay-demo.gif` | ~14 s loop for the README: rover, station, a task, the CCTV, a wreck, the creature |
+| `Documentation\media\trailer-thumbnail.jpg` | The README's trailer slot image |
+| `Release\ARES-VI-Teaser.mp4` | ~35 s teaser with title cards (ffmpeg `drawtext`) and a synthesized wind-and-drone bed. Attach it to the release |
+
+The edit lists (which clip, from where, for how long, and the card texts) are at the top of the script. Options: `-GifWidth`, `-GifFps`, `-Silent`, `-Font`.
 
 The README banner (`Documentation/media/banner.jpg`) is `rover-bay-01.png` shifted right, faded to black on the left, with the title set in Segoe UI Black and Consolas, rendered with an ffmpeg `drawtext` filter graph.
 

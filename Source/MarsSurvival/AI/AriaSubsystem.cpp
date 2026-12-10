@@ -20,6 +20,9 @@
 #include "World/MarsStationSubsystem.h"
 #include "EngineUtils.h"
 #include "World/MarsRoofAccess.h"
+#include "Core/MarsDirector.h"
+#include "Player/MarsClaustrophobiaComponent.h"
+#include "World/MarsWreck.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -94,6 +97,27 @@ namespace
 			return C;
 		}
 		return Rover ? Rover->GetDriver() : nullptr;
+	}
+
+	/** The most worn rover subsystem, as A.R.I.A. says it ("left track"), and its condition (1 = new). */
+	void RoverWorst(const AMarsTrackedRover* Rover, FString& OutName, float& OutCondition)
+	{
+		OutName.Reset();
+		OutCondition = 1.0f;
+		if (!Rover)
+		{
+			return;
+		}
+		for (int32 s = 0; s <= static_cast<int32>(EMarsRoverSystem::Hull); ++s)
+		{
+			const EMarsRoverSystem Sys = static_cast<EMarsRoverSystem>(s);
+			const float Condition = 1.0f - Rover->GetWear(Sys);
+			if (Condition < OutCondition)
+			{
+				OutCondition = Condition;
+				OutName = AMarsTrackedRover::SystemName(Sys).ToLower().Replace(TEXT(" / "), TEXT(" and "));
+			}
+		}
 	}
 
 	FAriaChatLine MakeChatLine(bool bFromCrew, const FString& Text, bool bOffline, float WorldTime)
@@ -627,7 +651,37 @@ FString UAriaSubsystem::BuildLiveState() const
 		}
 		if (const UEVASuitComponent* Suit = C->GetSuit())
 		{
-			L.Add(Suit->IsSuitDonned() ? FString::Printf(TEXT("Suit: worn, O2 %.0f%%."), Suit->GetO2Fraction01() * 100.0f) : FString(TEXT("Suit: stowed.")));
+			L.Add(Suit->IsSuitDonned() ? FString::Printf(TEXT("Suit: worn, O2 %.0f%%, radiation shield %.0f%%."), Suit->GetO2Fraction01() * 100.0f, Suit->GetShield01() * 100.0f)
+				: FString(TEXT("Suit: stowed.")));
+		}
+		if (const AMarsWreck* Wreck = AMarsWreck::FindWreckAt(World, C->GetActorLocation()))
+		{
+			L.Add(FString::Printf(TEXT("He is INSIDE the wreck %s, section %s. Objective %s."), *Wreck->GetDisplayName(), *Wreck->GetSectionName(C->GetActorLocation()),
+				Wreck->IsObjectiveTaken() ? TEXT("taken: the way in has collapsed, he must leave by the second exit (a crawl trunk or hull break near the objective)")
+				: TEXT("not taken yet (hold E on it; the wreck will surge and the entry corridor will come down)")));
+		}
+		if (const UPlayerBiometricsComponent* Bio = C->GetBiometrics())
+		{
+			if (Bio->CurrentDoseRateMsvPerHour >= 0.5f)
+			{
+				L.Add(FString::Printf(TEXT("Radiation right now: %.2f mSv/h (above background). Bulkheads between him and the source cut it."), Bio->CurrentDoseRateMsvPerHour));
+			}
+		}
+		if (const UMarsClaustrophobiaComponent* Claustro = C->GetClaustrophobia())
+		{
+			if (Claustro->GetDread01() > 0.3f)
+			{
+				L.Add(FString::Printf(TEXT("He is in a tight space and showing claustrophobic stress (%.0f%%). Standing still and breathing slowly calms it."), Claustro->GetDread01() * 100.0f));
+			}
+		}
+	}
+	if (const UMarsDirector* BaseDirector = UMarsDirector::Get(World))
+	{
+		const double Ago = World->GetTimeSeconds() - BaseDirector->GetLastDisturbanceTime();
+		if (!BaseDirector->GetLastDisturbance().IsEmpty() && Ago < 300.0)
+		{
+			L.Add(FString::Printf(TEXT("Base anomaly %.0f s ago: %s. A power reroute is your doing unless marked unexplained; for anything else your sensors registered nothing."),
+				Ago, *BaseDirector->GetLastDisturbance()));
 		}
 	}
 
@@ -653,8 +707,12 @@ FString UAriaSubsystem::BuildLiveState() const
 	}
 	if (Rover)
 	{
-		L.Add(FString::Printf(TEXT("RV-1 rover: battery %.0f%%, %s, %d samples aboard."), Rover->GetBattery01() * 100.0f,
-			Rover->IsDocked() ? TEXT("docked") : TEXT("away from the bay"), Rover->GetCargoCount()));
+		FString Worst;
+		float WorstCondition = 1.0f;
+		RoverWorst(Rover, Worst, WorstCondition);
+		L.Add(FString::Printf(TEXT("RV-1 rover: battery %.0f%%, %s, %d samples aboard, expedition readiness %.0f%% (most worn: %s at %.0f%%; serviced at the bay terminal)."),
+			Rover->GetBattery01() * 100.0f, Rover->IsDocked() ? TEXT("docked") : TEXT("away from the bay"), Rover->GetCargoCount(),
+			Rover->GetReadiness01() * 100.0f, Worst.IsEmpty() ? TEXT("nothing") : *Worst, WorstCondition * 100.0f));
 	}
 	L.Add(FString::Printf(TEXT("A.R.I.A. settings: HUMOUR %d%%, HONESTY %d%%."), GetHumour(), GetHonesty()));
 	if (!LastMoraleLine.IsEmpty() && TimeSinceMorale < 600.0f)
@@ -887,6 +945,31 @@ FAriaDialogueContext UAriaSubsystem::BuildDialogueContext() const
 		{
 			Ctx.bSuitOn = Suit->IsSuitDonned();
 			Ctx.SuitO2 = Suit->GetO2Fraction01();
+			Ctx.SuitShield = Suit->GetShield01();
+		}
+		if (const UPlayerBiometricsComponent* Bio = C->GetBiometrics())
+		{
+			Ctx.DoseRate = Bio->CurrentDoseRateMsvPerHour;
+		}
+		if (const UMarsClaustrophobiaComponent* Claustro = C->GetClaustrophobia())
+		{
+			Ctx.Claustrophobia = Claustro->GetDread01();
+		}
+		if (const AMarsWreck* Wreck = AMarsWreck::FindWreckAt(World, C->GetActorLocation()))
+		{
+			Ctx.bInWreck = true;
+			Ctx.WreckName = AMarsWreck::KindName(Wreck->Kind);
+			Ctx.WreckSection = Wreck->GetSectionName(C->GetActorLocation());
+			Ctx.bWreckObjectiveTaken = Wreck->IsObjectiveTaken();
+			Ctx.Location = FString::Printf(TEXT("inside the %s wreck"), *Ctx.WreckName);
+			for (TActorIterator<AMarsWreckObjective> It(World); It; ++It)
+			{
+				if (It->Wreck == Wreck || It->Kind == Wreck->Kind)
+				{
+					Ctx.WreckObjectiveDistM = FVector::Dist(It->GetActorLocation(), C->GetActorLocation()) / 100.0f;
+					break;
+				}
+			}
 		}
 	}
 	if (Rover)
@@ -895,6 +978,26 @@ FAriaDialogueContext UAriaSubsystem::BuildDialogueContext() const
 		Ctx.bRoverDocked = Rover->IsDocked();
 		Ctx.RoverBattery = Rover->GetBattery01();
 		Ctx.RoverSamples = Rover->GetCargoCount();
+		Ctx.RoverReadiness = Rover->GetReadiness01();
+		RoverWorst(Rover, Ctx.RoverWorstSystem, Ctx.RoverWorstCondition);
+	}
+	if (const UMarsDirector* BaseDirector = UMarsDirector::Get(World))
+	{
+		Ctx.BaseTension = BaseDirector->GetTension01();
+		for (const UMarsDirector::FRecord& R : BaseDirector->GetHistory())
+		{
+			const float Ago = static_cast<float>(World->GetTimeSeconds() - R.Time);
+			if (Ago > 300.0f)
+			{
+				break; // newest first: everything after is older still
+			}
+			FAriaDisturbanceMemo& Memo = Ctx.Disturbances.AddDefaulted_GetRef();
+			Memo.Kind = static_cast<FAriaDisturbanceMemo::EKind>(R.Kind);
+			Memo.Room = R.Room;
+			Memo.Detail = R.Detail;
+			Memo.bUnexplained = R.bUnexplained;
+			Memo.Ago = Ago;
+		}
 	}
 	Ctx.Breaches = UnsealedBreaches(World);
 	if (const UMarsStationSubsystem* Station = World ? World->GetSubsystem<UMarsStationSubsystem>() : nullptr)
@@ -930,9 +1033,9 @@ FString UAriaSubsystem::PickMoraleTrigger(const FAriaDialogueContext& Ctx) const
 	{
 		Trigger = TEXT("air");
 	}
-	else if (Ctx.Stress >= 0.5f || Ctx.HeartRate > 118.0f)
+	else if (Ctx.Stress >= 0.5f || Ctx.HeartRate > 118.0f || Ctx.Claustrophobia >= 0.55f)
 	{
-		Trigger = TEXT("fear");
+		Trigger = TEXT("fear"); // panic, or the walls of a duct / crawl trunk / cab closing in
 	}
 	else if (Ctx.Fatigue >= 0.7f)
 	{
@@ -1036,6 +1139,11 @@ void UAriaSubsystem::DevProbeDialogue()
 		TEXT("dinner when we get out of here? my treat"), TEXT("whats for dinner"), TEXT("on a scale of one to mars, how cute am i?"), TEXT("you are beautiful"),
 		TEXT("are you this charming with everyone, or just me?"), TEXT("kiss me"), TEXT("are you a girl"), TEXT("you are sexy"), TEXT("take your clothes off"),
 		TEXT("say something sweet. its been a long day."), TEXT("goodnight, beautiful."),
+		// Expeditions, radiation, the squeeze, rover upkeep, the base acting up.
+		TEXT("tell me about the wrecks"), TEXT("more"), TEXT("more"), TEXT("what is the kestrel"), TEXT("whats on the tethys"),
+		TEXT("how much radiation am i getting"), TEXT("whats the geiger saying"), TEXT("i feel claustrophobic"), TEXT("the walls are closing in"),
+		TEXT("hows the rover"), TEXT("the lights went out"), TEXT("was that you?"), TEXT("who moved my stuff"), TEXT("i heard footsteps upstairs"),
+		TEXT("the lights flickered"), TEXT("who closed my locker"), TEXT("is the hatch jammed"), TEXT("i heard knocking in the wall"), TEXT("more"),
 	};
 	for (const TCHAR* L : Lines)
 	{

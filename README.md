@@ -32,7 +32,7 @@
 
 Twelve Sols. One crew member. A station computer that only knows what its sensors can measure, and something that keeps turning up where the sensors say nothing is.
 
-![The RV-1 tracked rover crossing the Martian surface](Documentation/media/rover-drive.gif)
+![Gameplay montage: the RV-1 rover, the KESTREL crash site, the station, hands-on tasks, the CCTV monitor and the thing in the dark](Documentation/media/gameplay-demo.gif)
 
 ---
 
@@ -76,7 +76,15 @@ If Windows SmartScreen says "Windows protected your PC", click **More info → R
 | Disk | About 1 GB free |
 | Input | Keyboard and mouse |
 
-**Other ways to get it.** GitHub Releases is the official source. Mirrors or a torrent will be listed on the release page if they're ever published. Always compare the zip's SHA-256 with the one in the release notes ([how](INSTALL.md#check-the-download-optional)). How mirrors and torrents are set up: [Distribution.md](Documentation/Distribution.md).
+**Other ways to get it.** GitHub Releases is the official source.
+
+| Method | How |
+|---|---|
+| Direct link | The button above, or `https://github.com/Lit4alrt7/ARES-VI/releases/latest/download/ARES-IV-Win64.zip` (works with `curl -LO`, download managers and browsers) |
+| Torrent / magnet | Every release from v0.2.1 has `ARES-IV-Win64.torrent` and `MAGNET.txt` attached. The torrent is web-seeded from GitHub, so it downloads even when nobody is seeding |
+| Mirrors | Listed in the release notes if and when they're published |
+
+Whichever way you get it, compare the zip's SHA-256 with the one in the release notes ([how](INSTALL.md#check-the-download-optional)). How the torrent and mirrors are made: [Distribution.md](Documentation/Distribution.md).
 
 ---
 
@@ -96,6 +104,15 @@ A quick start so you don't get lost. Everything can be rebound under **Settings 
 
 ## Gameplay in motion
 
+### Teaser
+
+<p align="center">
+  <a href="https://github.com/Lit4alrt7/ARES-VI/releases/latest/download/ARES-VI-Teaser.mp4"><img src="Documentation/media/trailer-thumbnail.jpg" alt="ARES-VI teaser: click to watch" width="80%"></a><br>
+  <b><a href="https://github.com/Lit4alrt7/ARES-VI/releases/latest/download/ARES-VI-Teaser.mp4">▶ Watch the teaser</a></b> (37 s, MP4, 16 MB). In-engine footage from the current build, attached to the <a href="https://github.com/Lit4alrt7/ARES-VI/releases/latest">latest release</a>.
+</p>
+
+### Clips
+
 | | |
 |---|---|
 | ![RV-1 driving across the dunes](Documentation/media/rover-drive.gif) | ![The rover's drill rig at the crater site](Documentation/media/rover-drill.gif) |
@@ -105,11 +122,11 @@ A quick start so you don't get lost. Everything can be rebound under **Settings 
 | ![Orbiting RV-1 on the vehicle bay pad](Documentation/media/rover-orbit.gif) | ![RV-1 docked beside the station's domes](Documentation/media/rover-bay.jpg) |
 | *RV-1 on the vehicle bay, charging between runs* | *Docked at the outpost: the Bio-Dome and the ring behind it* |
 
-### Trailer
+### Full trailer
 
-The trailer is in production and will be linked here and on the release page.
+The full trailer, with scenes from the [story update](#in-development-the-next-story-update), is planned for v0.3.0. It will go here and on the release page.
 
-<!-- Trailer slot: replace the line above with
+<!-- Full trailer slot: replace the paragraph above with
 [![ARES-VI trailer](Documentation/media/trailer-thumbnail.jpg)](https://www.youtube.com/watch?v=VIDEO_ID)
 -->
 
@@ -135,15 +152,15 @@ Five pages that go deeper than this README. They live in [`Documentation/wiki/`]
 
 **Build notes**
 
-- **v0.2.0: the story stops at Sol 6.** The KESTREL wreck mission is in the code, but this build's map was saved before the wreck sites were placed, so "Drive west to the KESTREL crash site" can't be completed. Sols 1–5 play normally. The next build fixes it.
+- **v0.2.1: the wreck sites are in the map.** The Sol 6 blocker from v0.2.0 is gone: the KESTREL, MERIDIAN and TETHYS crash sites, their beacons and their objectives are placed, and the KESTREL chain (arrive, pull the cipher core, get out, checkpoint) passes the automated story test. The walk-through routes inside MERIDIAN and TETHYS still need human playtests.
 - **Not code-signed.** Windows SmartScreen asks you to confirm the first launch.
 - **Full campaign not yet playtested end to end.** Every system has been tested on its own, but pacing across all 12 Sols, the RTG choice and free roam still need full runs. Your notes help.
-- **Old saves.** Saves from builds before the 12-Sol campaign won't resume in the right place. Start a new game.
+- **Old saves.** Saves from v0.2.0 load, but the station has new furniture (keepsakes in SEC-07 and the Med-Bay). For the cleanest run, start a new game.
 - **No log files in release builds.** If the game crashes, attach the newest folder from `%LOCALAPPDATA%\MarsSurvival\Saved\Crashes\` to your report.
 
 **Performance tips**
 
-- **Settings → Display → Render quality** (0–3) is the biggest lever. Resolution, V-Sync and a frame limit are there too.
+- **Settings → Display → Render quality** (0–3) is the biggest lever. **Shadow quality** has its own row now: drop it to LOW or MEDIUM first if you want to keep the rest sharp. Resolution, V-Sync and a frame limit are there too.
 - **CCTV:** the wall monitors only render while you're within about 25 m of the camera bank, and the fullscreen monitor redraws at about 15 fps. Walking away from the bank frees that GPU time.
 - **Dust storms and solar storms** thicken the fog and volumetrics. If frames drop only in storms, lower Render quality by one step.
 - The station is built procedurally while the level loads, so the first load takes longer than later ones. If you see stutter, close browsers and other heavy programs.
@@ -208,6 +225,8 @@ Ares-IV is a two-floor habitat on a ring, with a rover pad outside and a roof yo
 - **Physically modelled habitat.** Each module simulates pressure loss through bullet holes, breaches and cold-cracked seals, heating against −80 °C nights, CO2 build-up and life-support repressurisation.
 - **Four-stage disease system.** Methaemoglobin, radiation dose and an organism's bio-load push you from mild symptoms to systemic collapse with a lethal countdown. Check your stage at the Med-Bay scanner; the HUD won't tell you.
 - **The creature and phantom damage.** It peeks around hatches, crawls out of vents, stalks you when you look away, stands in the road in front of the rover and appears on CCTV feeds. Its strikes spike your heart rate, tunnel your vision and drain stamina and health.
+- **A station that won't stay safe.** The base learns where you settle and turns that comfort against you: a room you rely on sheds power and drops to amber emergency light, lamps stutter ahead of you, something knocks inside the wall or walks on the deck above, a hatch you use every day jams. Early on A.R.I.A. explains it. Later, she says it wasn't her.
+- **Claustrophobia.** Ducts, wreck crawl trunks, the airlock and the rover cab are measured as you move through them. Tight spaces narrow your view and quicken your breathing; stand still for a moment to steady it.
 - **Ballistic awakening.** Shooting it works, but every round that passes through leaves a whistling **hull breach** with a red strobe that bleeds pressure until you weld it shut.
 - **RV-1 "Mule" tracked rover.** Treads that wrap around sprocket, road wheels and idler, skid steering, suspension bogies, a cab you can see yourself sitting in, a cockpit full of live gauges and screens, and a rail-mounted **drill rig** with a spinning bit and dust plume.
 - **Physical cargo.** Lift cores out of the rover's rear hatch in both arms (no weapons while carrying), crate them at the packaging unit and haul them to the Xeno Lab. The assay yields the culture the bioprinter needs for the serum.
@@ -215,10 +234,14 @@ Ares-IV is a two-floor habitat on a ring, with a rover pad outside and a roof yo
 - **Fullscreen CCTV.** A CRT security monitor with scanlines, static on every switch, timestamps and a clickable camera map (CAM-01 to CAM-06). When the infection is bad, something may stare back.
 - **A.R.I.A.** Press **T** and type anything. A.R.I.A. answers on screen and aloud with a warm, natural Windows speech voice, knows your vitals, the station and the story so far, gives hints, tells real spaceflight history when you need courage, and has humour and honesty settings from 0 to 100 %. It runs entirely offline by default. An optional online conversation mode is described in [ARIA-Integration.md](Documentation/ARIA-Integration.md).
 - **One-time contextual hints.** The first time something new happens (a breach, a jammed hatch, the shaft, the first strike), A.R.I.A. explains it once.
+- **Game feel.** Footsteps change with what's underfoot: deck plate, regolith, the duct, stair grating, a wreck's hull. The camera bobs and sways with the weight of the suit, and a drop in 0.38 g lands with a dip, a nod and a two-boot thud. Switches click, levers clunk, and anything you can use gets amber focus brackets that snap tight when you press **E**.
+- **Never stuck in a screen.** If a storm, a radiation spike or the creature arrives while you're at a terminal, a task or the CCTV, you're pulled back out cleanly, with your controls handed back. The same goes for the bunk, the rover and the pause menu.
+- **Keepsakes.** A handwritten letter from his mother waits on the footlocker at the head of his bunk, his niece's crayon drawing is taped above it, and in the Med-Bay hangs the consent form he signed before launch. Reading the first two steadies his breathing.
+- **Mission log.** The pause menu's **MISSION LOG** lists every objective by Sol, your expedition record, recovered audio logs and the keepsakes you've read.
 - **Audio logs** from the crews of the crashed relay, the drill rig, the abandoned ARES-III outpost and the deep crater.
 - **Survival needs.** Suit O2 and battery, hydration, nutrition, stamina, fatigue and sleep. The bunk won't let you skip a day's work.
 - **Living plants.** Lettuce, wheat, basil, tomatoes, zinnias, marigolds, sunflowers, orchids and ferns, all modelled leaf by leaf.
-- **Procedural audio.** Real-time synthesis: varied footsteps, ducts ticking as they cool, distant clunks in the ring. No sound file repeats exactly.
+- **Procedural audio.** Real-time synthesis in layers: wind on the hull that rises with a storm, hull creaks and groans, the life-support hum, the dosimeter's Geiger clicks, your heartbeat and breathing under stress, ducts ticking as they cool. No sound file repeats exactly, and there are no sound files at all.
 - **Saving, settings and rebinding.** Autosave checkpoints, manual saves, and full settings for controls, camera, audio, display and gameplay.
 
 Systems in depth: **[Gameplay.md](Documentation/Gameplay.md)**.
@@ -241,7 +264,7 @@ You are Dr. David Miller, 27, a synthetic biologist who grew up in his father's 
 
 ### Wreck missions
 
-Three crash sites within rover range. You drive out, go inside on foot, and get out again through a different route when the way you came in collapses. The missions, the radiation model and the creature's wreck behaviour are in the code; the wreck sites themselves arrive with the next build's map (see [Known issues](#known-issues--feedback)).
+Three crash sites within rover range. You drive out, go inside on foot, and get out again through a different route when the way you came in collapses. All three are in the map from v0.2.1.
 
 | Wreck | When | Inside |
 |---|---|---|
@@ -309,6 +332,10 @@ All keys can be rebound in **Settings & Controls** (main menu or pause menu).
 
 | | |
 |---|---|
+| ![RV-1 pulling up to the KESTREL crash site](Documentation/media/wreck-kestrel.jpg) | ![The mission log in the pause menu](Documentation/media/mission-log.jpg) |
+| *The KESTREL: a "dead" surveillance platform, still transmitting* | *The mission log: every Sol's objectives and the keepsakes you've found* |
+| ![Mom's handwritten letter on the bunk shelf](Documentation/media/keepsake-letter.jpg) | ![June's crayon drawing taped up in the bunk](Documentation/media/keepsake-drawing.jpg) |
+| *Keepsakes: Mom's letter, smuggled to Mars on real paper* | *June's drawing: "UNCLE DAVEY ON MARS. WE WAVE EVERY NITE."* |
 | ![Observation Deck on Floor 2](Documentation/media/observation-deck.jpg) | ![Inside the rover cab](Documentation/media/rover-cab.jpg) |
 | *Floor 2: the Observation Deck's panoramic viewport* | *Inside RV-1's cab: yoke, gauges and storm radar* |
 | ![The medicine synthesis task](Documentation/media/task-synthesis.jpg) | ![RV-1 on the surface](Documentation/screenshots/rv1-rover.png) |
@@ -342,9 +369,11 @@ If the materials or the map are missing (for example after a clone without LFS),
 
 | Script | Does |
 |---|---|
-| `Scripts/Package-Windows.ps1` | Builds, cooks and packages a Shipping build into `Release\`, with `VERSION.txt`, the zip and a SHA-256 checksum |
-| `Scripts/Publish-Release.ps1` | Creates or updates the GitHub Release and uploads the zip and checksum |
-| `Scripts/Capture-Media.ps1` | Captures fresh screenshots and GIFs from the game, unattended |
+| `Scripts/Package-Windows.ps1` | Builds, cooks and packages a Shipping build into `Release\`, with `VERSION.txt`, `release-info.json`, the zip and a SHA-256 checksum |
+| `Scripts/New-Torrent.ps1` | Makes a web-seeded `.torrent` and a magnet link for the zip |
+| `Scripts/Publish-Release.ps1` | Creates or updates the GitHub Release and uploads the zip, checksum, torrent, magnet link and any extra files (the teaser) |
+| `Scripts/Capture-Media.ps1` | Captures fresh screenshots, GIFs and smooth 24 fps gameplay clips from the game, unattended |
+| `Scripts/Build-Trailer.ps1` | Cuts the README gameplay GIF, the trailer thumbnail and the teaser video from the captured clips |
 
 Details: [Releasing.md](Documentation/Releasing.md) and [Distribution.md](Documentation/Distribution.md).
 
@@ -370,10 +399,12 @@ The `Open_MarsSurvival.bat` and `Play_MarsSurvival.bat` launchers contain hard-c
 - [x] RV-1 tracked rover, drill rig, physical cargo and crating
 - [x] CCTV security monitor, hands-on tasks, creature encounters
 - [x] Windows release packaging with checksums, and a capture pipeline for README media
-- [x] Irradiated wreck missions in code: KESTREL, MERIDIAN and the optional TETHYS
-- [ ] **Wreck sites in the map** and a fixed build that plays past Sol 6 (v0.2.1)
+- [x] Irradiated wreck missions: KESTREL, MERIDIAN and the optional TETHYS, with the sites in the map (v0.2.1)
+- [x] Game-feel pass: surface footsteps, suit weight and landings, interaction feedback, clean screen exits, layered ambience (v0.2.1)
+- [x] Keepsakes, the pause-menu mission log, shadow quality setting (v0.2.1)
+- [x] Gameplay teaser and a smooth 24 fps capture pipeline for clips (v0.2.1)
 - [ ] **Story update:** the Caracas family storyline, the guilt-voiced creature, bunk encounters ([details](#in-development-the-next-story-update))
-- [ ] **Trailer** (slot ready in [Gameplay in motion](#trailer))
+- [ ] **Full trailer** with the story update's scenes (the teaser is in [Gameplay in motion](#teaser))
 - [ ] **Full-campaign playtest** and pacing pass (feedback welcome via [issues](https://github.com/Lit4alrt7/ARES-VI/issues/new/choose))
 - [ ] Optional comm-window timer (`AMarsGameMode::CommWindowMinutes`, currently off)
 - [ ] Custom intro music (`Content/Audio/IntroTheme.wav`; a procedural theme plays until then)
@@ -389,6 +420,7 @@ Phases, milestones and the release checklist: **[Project roadmap](Documentation/
 ARES-VI/
 ├── MarsSurvival.uproject
 ├── INSTALL.md                  Player guide: download, unzip, launch, troubleshoot
+├── CHANGELOG.md                What changed in each release
 ├── CONTRIBUTING.md             Workflow and code conventions
 ├── SECURITY.md                 How to report a vulnerability
 ├── Config/                     Engine, game and input settings
@@ -413,7 +445,7 @@ ARES-VI/
 │   ├── UI/                     HUD, menus, A.R.I.A. terminal, CCTV monitor, tasks, arcade, epilogue
 │   ├── Vehicles/               RV-1 tracked rover
 │   └── World/                  Generators, environment, storms, ladders, roof, vents, doors, breaches, rover sites, audio logs
-├── Scripts/                    Packaging, publishing (release and wiki), media capture, A.R.I.A. online-mode setup
+├── Scripts/                    Packaging, torrent, publishing (release and wiki), media capture, teaser cut, A.R.I.A. online-mode setup
 ├── Documentation/              Design and technical docs, roadmap, wiki/ (5 pages), media/, screenshots/
 └── .github/                    Issue forms (bug, playtest, idea) and the pull request template
 ```
@@ -423,6 +455,7 @@ ARES-VI/
 | Document | Contents |
 |---|---|
 | [INSTALL.md](INSTALL.md) | Player guide for the downloadable build |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release |
 | [Wiki](Documentation/wiki/Home.md) | Lore & story, gameplay & systems, project details, download & controls, FAQ |
 | [Project roadmap](Documentation/Project-Roadmap.md) | Phases, milestones, release readiness |
 | [Gameplay](Documentation/Gameplay.md) | Systems in depth: story steps, disease, habitat, creature, tasks, rover, saving |

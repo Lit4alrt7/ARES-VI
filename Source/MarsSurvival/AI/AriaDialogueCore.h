@@ -2,6 +2,17 @@
 
 #include "CoreMinimal.h"
 
+/** Something the base did recently (UMarsDirector), so A.R.I.A. can answer "was that you?" about the right thing. */
+struct FAriaDisturbanceMemo
+{
+	enum EKind : uint8 { Reroute, Stutter, Sounds, Shift, Jam }; // same order as UMarsDirector::EDisturb
+	EKind Kind = Reroute;
+	FString Room;              // spoken: "the Med-Bay"
+	FString Detail;            // "footsteps above", "ice core sample"...
+	bool bUnexplained = false; // a reroute she did not order
+	float Ago = 0.0f;          // seconds
+};
+
 /** Snapshot of everything A.R.I.A. can talk about, gathered by UAriaSubsystem at the moment of a reply. */
 struct FAriaDialogueContext
 {
@@ -53,6 +64,21 @@ struct FAriaDialogueContext
 	bool bWeatherMastOk = true;
 	bool bRelayOk = true;
 	bool bTrackerOk = true;
+
+	// Expeditions and the base acting up: wrecks, radiation, tight spaces, rover upkeep, disturbances.
+	bool bInWreck = false;
+	FString WreckName;                 // "KESTREL"
+	FString WreckSection;              // "CABLE TRUNK"
+	bool bWreckObjectiveTaken = false;
+	float WreckObjectiveDistM = -1.0f; // how far the thing we came for is (-1 unknown)
+	float DoseRate = 0.0f;             // mSv/h right now
+	float SuitShield = 1.0f;           // radiation shield layer, 1 = fresh
+	float Claustrophobia = 0.0f;       // 0..1 dread in a tight space
+	float RoverReadiness = 1.0f;
+	FString RoverWorstSystem;          // the most worn subsystem ("left track")
+	float RoverWorstCondition = 1.0f;  // its condition, 1 = new
+	float BaseTension = 0.0f;
+	TArray<FAriaDisturbanceMemo> Disturbances; // newest first, the last five minutes only
 
 	int32 Humour = 65;
 	int32 Honesty = 90;

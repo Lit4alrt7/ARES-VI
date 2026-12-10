@@ -5,8 +5,9 @@ How the playable build gets from this PC to players. GitHub Releases is the prim
 ## 1. GitHub Releases (primary)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File Scripts\Package-Windows.ps1
-powershell -ExecutionPolicy Bypass -File Scripts\Publish-Release.ps1 -Tag v0.2.0 -Title "ARES-VI Playable Demo v0.2.0" -FullRelease
+powershell -ExecutionPolicy Bypass -File Scripts\Package-Windows.ps1 -Version 0.2.1
+powershell -ExecutionPolicy Bypass -File Scripts\New-Torrent.ps1 -Tag v0.2.1
+powershell -ExecutionPolicy Bypass -File Scripts\Publish-Release.ps1 -Tag v0.2.1 -Title "ARES-VI v0.2.1" -NotesFile Release\notes.md -FullRelease -ExtraAssets Release\ARES-VI-Teaser.mp4
 ```
 
 `Package-Windows.ps1` writes into `Release\` (git-ignored):
@@ -39,14 +40,22 @@ Use a mirror if GitHub is slow or blocked for some players. Upload the **same zi
 
 Add mirror links to the release notes and the README's Download section only after you have downloaded and tested them yourself.
 
-## 3. Torrent / magnet (optional)
+## 3. Torrent / magnet
 
-A torrent only works while at least one PC is seeding, so do this only if you can keep a seed running.
+Every release from v0.2.1 ships a torrent next to the zip. It is **web-seeded**: the torrent names the version's GitHub download as a source, so a client can download it even when no peer is online. Peers who seed make it faster and keep it alive if GitHub is unreachable.
 
-1. Install a client that can create torrents (for example qBittorrent: **Tools → Torrent Creator**).
-2. Source: the `Release\ARES-IV` folder or the zip. Add public trackers, for example `udp://tracker.opentrackr.org:1337/announce`. Tick **Start seeding immediately**.
-3. Also add a **web seed** (URL seed) pointing at the GitHub direct link above. Clients can then download from GitHub even when no peer is online.
-4. Attach the `.torrent` file to the GitHub release and paste the magnet link into the release notes.
+```powershell
+powershell -ExecutionPolicy Bypass -File Scripts\New-Torrent.ps1 -Tag v0.2.1
+```
+
+| File | What it is |
+|---|---|
+| `Release\ARES-IV-Win64.torrent` | Single-file BitTorrent v1 torrent of the zip, with public trackers and the web seed `https://github.com/Lit4alrt7/ARES-VI/releases/download/<tag>/ARES-IV-Win64.zip` |
+| `Release\MAGNET.txt` | The magnet link (with the web seed and trackers in it), the info hash and the zip's SHA-256 |
+
+`Publish-Release.ps1` attaches both automatically when they exist. Run `New-Torrent.ps1` on the **final** zip: the torrent's piece hashes are tied to that exact file, so a rebuilt zip needs a new torrent.
+
+The web seed uses the version-specific link, never `/latest/`, because the latest zip changes with every release and would no longer match the hashes. Clients that support web seeds include qBittorrent, Transmission, Deluge and BiglyBT. To seed yourself, open the `.torrent` in your client and point it at the folder that already holds the zip; it checks the file and starts seeding.
 
 ## 4. Verifying a download
 

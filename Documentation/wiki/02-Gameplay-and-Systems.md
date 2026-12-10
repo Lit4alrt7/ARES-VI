@@ -136,13 +136,24 @@ Its strikes are psychosomatic: a heart-rate spike, tunnel vision, a stamina cras
 
 ## Wreck expeditions
 
-**In code, not yet reachable.** The missions are written and compile, but the v0.2.0 map was saved before the wreck sites were placed. The next build adds them.
+**In the build from v0.2.1.** All three crash sites, their beacons and objectives are in the map.
 
 - **KESTREL** (Sol 6), **MERIDIAN** (Sol 10) and the optional **TETHYS** (from Sol 7). Drive out, check in at the beacon, go inside on foot.
 - **Radiation as a dose.** Each wreck has a source: a cracked RTG, a split reactor shield, a leaking isotope tank. Bulkheads between you and the source cut the dose. The rover's hull shields you too, and shields less as it takes damage.
 - **No way back.** The way you came in collapses behind you. A.R.I.A. points you to another route and an orange mast marks the exit.
 - **Claustrophobia.** Tight trunks, dead or flickering lamps, debris piles, and the creature, which comes far more often in here, and more again as your dose climbs.
 - **Before you go,** the game checkpoints and A.R.I.A. checks RV-1's readiness.
+
+## Feel, keepsakes and the log
+
+- **What's underfoot.** Deck plate, regolith, the duct, stair grating and wreck hulls each sound different; crouching is quieter, sprinting and carrying louder, and ladder rungs clank.
+- **The suit has weight.** The camera bobs with your stride and sways a little. Drops in 0.38 g land with a dip, a nod and two boots hitting the floor.
+- **Feedback.** Anything you can use gets amber focus brackets that snap tight on **E**. Switches click, levers clunk.
+- **You can't get trapped.** A storm, a radiation spike or the creature pulls you out of a terminal, task or the CCTV cleanly, with your controls back.
+- **The station won't stay safe.** Settle into one room and the base turns on it: power sheds, lights stutter, something knocks inside the wall, a hatch you rely on jams.
+- **Tight spaces close in.** Ducts, wreck trunks, the airlock and the rover cab narrow your view and quicken your breathing. Stand still to steady it.
+- **Keepsakes.** Mom's letter on the footlocker at the head of your bunk, June's drawing above it, the MD-7B consent form in the Med-Bay. Read the first two when the nights get bad.
+- **Mission log.** Pause → **MISSION LOG**: objectives by Sol, your expedition record, recovered logs and the keepsakes you've read.
 
 ## Body and habitat
 

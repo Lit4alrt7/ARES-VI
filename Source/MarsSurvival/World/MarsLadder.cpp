@@ -50,27 +50,43 @@ void AMarsLadder::OnConstruction(const FTransform& Transform)
 	{
 		P(S::Cylinder, FVector(-6.0f, 0.0f, Z), FVector(3.0f, 3.0f, 42.0f), RungAxis, LdRung);
 	}
-	// Safety cage: hoops (seven segments each) and three vertical straps.
-	for (float Z = CageFrom; Z < Top - 10.0f; Z += 65.0f)
+	// Safety cage, sized like a real one (72 cm wide, 75 cm deep from the rungs) so the climber is inside it: the old
+	// 34 cm hoops cut through the climber's head and swept across the camera. Each hoop: a flared bracket off each
+	// rail, straight sides, a half-round back; seven vertical straps tie them together. It ends below the top landing
+	// so stepping off over the top is not through the bars.
+	const float CageR = 36.0f;              // half width
+	const float CageX = 75.0f - CageR;      // centre of the half-round
+	const float CageTop = ClimbHeight - 12.0f;
+	TArray<FVector2D> Hoop;
+	Hoop.Add(FVector2D(-4.0f, -24.0f));
+	Hoop.Add(FVector2D(8.0f, -CageR));
+	for (int32 k = 0; k <= 8; ++k)
 	{
-		FVector Prev;
-		for (int32 k = 0; k <= 7; ++k)
+		const float A = PI * (static_cast<float>(k) / 8.0f) - HALF_PI;
+		Hoop.Add(FVector2D(CageX + CageR * FMath::Cos(A), CageR * FMath::Sin(A)));
+	}
+	Hoop.Add(FVector2D(8.0f, CageR));
+	Hoop.Add(FVector2D(-4.0f, 24.0f));
+	int32 Hoops = 0;
+	for (float Z = CageFrom; Z <= CageTop; Z += 60.0f, ++Hoops)
+	{
+		for (int32 k = 1; k < Hoop.Num(); ++k)
 		{
-			const float A = PI * (static_cast<float>(k) / 7.0f) - HALF_PI;
-			const FVector Pt(-6.0f + 34.0f * FMath::Cos(A) + 2.0f, 34.0f * FMath::Sin(A), Z);
-			if (k > 0)
-			{
-				const FVector Dir = Pt - Prev;
-				P(S::Box, (Pt + Prev) * 0.5f, FVector(Dir.Size() + 1.0f, 2.0f, 3.0f), Dir.Rotation(), LdRail);
-			}
-			Prev = Pt;
+			const FVector A(Hoop[k - 1], Z), B(Hoop[k], Z);
+			const FVector Dir = B - A;
+			P(S::Box, (A + B) * 0.5f, FVector(Dir.Size() + 1.5f, 2.5f, 4.0f), Dir.Rotation(), LdRail);
 		}
 	}
-	for (const float A : { -60.0f, 0.0f, 60.0f })
+	if (Hoops > 0)
 	{
-		const float Rad = FMath::DegreesToRadians(A);
-		const float Len = Top - CageFrom;
-		P(S::Box, FVector(-4.0f + 34.0f * FMath::Cos(Rad), 34.0f * FMath::Sin(Rad), CageFrom + Len * 0.5f), FVector(2.0f, 2.0f, Len), FRotator::ZeroRotator, LdRail);
+		const float StrapTop = CageFrom + (Hoops - 1) * 60.0f;
+		const float Len = StrapTop - CageFrom + 4.0f;
+		for (const int32 k : { 1, 2, 4, 6, 8, 10, 11 })
+		{
+			const FVector2D& Pt = Hoop[FMath::Min(k, Hoop.Num() - 1)];
+			const FVector2D In = (FVector2D(CageX, 0.0f) - Pt).GetSafeNormal() * 2.0f;   // just inside the hoops
+			P(S::Box, FVector(Pt.X + In.X, Pt.Y + In.Y, CageFrom + (StrapTop - CageFrom) * 0.5f), FVector(2.0f, 3.0f, Len), FRotator::ZeroRotator, LdBracket);
+		}
 	}
 
 	// Climb volume: in front of the rungs, from the floor to a little above the handholds.

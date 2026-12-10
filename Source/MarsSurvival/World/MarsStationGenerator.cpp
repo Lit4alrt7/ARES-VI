@@ -18,6 +18,7 @@
 #include "World/MarsLadder.h"
 #include "World/MarsRoofAccess.h"
 #include "World/MarsRoverService.h"
+#include "World/MarsKeepsake.h"
 #include "Stations/MarsUpperDeckStations.h"
 #include "Stations/MarsStoryStations.h"
 #include "Engine/PointLight.h"
@@ -164,6 +165,39 @@ AActor* AMarsStationGenerator::SpawnStation(UClass* StationClass, AMarsBaseModul
 	const AMarsStationBase* Cdo = GetDefault<AMarsStationBase>(StationClass);
 	const float Depth = Cdo ? Cdo->ConsoleSize.X : 60.0f;
 	const float Y = WallSide * (Module->RoomSize.Y * 0.5f - Depth * 0.5f - 8.0f);
+	// Never stand a console in a side doorway (J-4's status panel used to block the stairwell door): slide it
+	// along the wall until it clears the opening with room to walk past.
+	const bool bDoor = WallSide < 0 ? Module->bLeftDoorway : Module->bRightDoorway;
+	if (bDoor)
+	{
+		const float DoorX = WallSide < 0 ? Module->LeftDoorwayOffset : Module->RightDoorwayOffset;
+		const FVector2D DoorSz = (WallSide > 0 && Module->RightDoorwaySize.X > 1.0f) ? Module->RightDoorwaySize : Module->SideDoorwaySize;
+		const float HalfW = (Cdo ? Cdo->ConsoleSize.Y : 70.0f) * 0.5f;
+		const float Need = DoorSz.X * 0.5f + HalfW + 45.0f;
+		if (FMath::Abs(LocalX - DoorX) < Need)
+		{
+			const float Lim = Module->RoomSize.X * 0.5f - HalfW - 15.0f;
+			const float Pref = LocalX >= DoorX ? 1.0f : -1.0f;
+			float NewX = DoorX + Pref * Need;
+			if (FMath::Abs(NewX) > Lim)
+			{
+				NewX = DoorX - Pref * Need;
+			}
+			static bool bFlipping = false;
+			if (FMath::Abs(NewX) <= Lim || bFlipping)
+			{
+				NewX = FMath::Clamp(NewX, -Lim, Lim);
+				UE_LOG(LogTemp, Log, TEXT("SpawnStation: %s moved %.0f -> %.0f clear of the doorway in %s"), *StationClass->GetName(), LocalX, NewX, *Module->GetModuleName());
+				LocalX = NewX;
+			}
+			else
+			{
+				UE_LOG(LogTemp, Log, TEXT("SpawnStation: %s moved to the opposite wall in %s (doorway)"), *StationClass->GetName(), *Module->GetModuleName());
+				TGuardValue<bool> Guard(bFlipping, true);
+				return SpawnStation(StationClass, Module, LocalX, -WallSide, ExtraYaw);
+			}
+		}
+	}
 	return SpawnStationAt(StationClass, Module, FVector(LocalX, Y, 0.0f), (WallSide < 0 ? 90.0f : -90.0f) + ExtraYaw);
 }
 
@@ -184,6 +218,23 @@ AActor* AMarsStationGenerator::SpawnPropAt(uint8 PropKind, AMarsBaseModule* Modu
 		Track(Prop);
 	}
 	return Prop;
+}
+
+AActor* AMarsStationGenerator::SpawnKeepsake(uint8 Kind, AMarsBaseModule* Module, const FVector& LocalPos, float LocalYaw)
+{
+	if (!Module)
+	{
+		return nullptr;
+	}
+	const FTransform World = FTransform(FRotator(0.0f, LocalYaw, 0.0f), LocalPos) * Module->GetActorTransform();
+	AMarsKeepsake* Item = GetWorld()->SpawnActorDeferred<AMarsKeepsake>(AMarsKeepsake::StaticClass(), World, this, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (Item)
+	{
+		Item->Kind = static_cast<EMarsKeepsake>(Kind);
+		Item->FinishSpawning(World);
+		Track(Item);
+	}
+	return Item;
 }
 
 AActor* AMarsStationGenerator::SpawnProp(uint8 PropKind, AMarsBaseModule* Module, float LocalX, int32 WallSide, float Inset, float Scale)
@@ -230,6 +281,74 @@ bool AMarsStationGenerator::WallSpotFree(const AMarsBaseModule* Module, float Lo
 	const bool bDoor = WallSide < 0 ? (Module->bLeftDoorway || Module->bLeftWindow) : Module->bRightDoorway;
 	const float DoorX = WallSide < 0 ? Module->LeftDoorwayOffset : Module->RightDoorwayOffset;
 	return !(bDoor && FMath::Abs(LocalX - DoorX) < Clearance);
+}
+
+namespace
+{
+	void GatherKeepClear(const AMarsBaseModule* M, const TMap<const AMarsBaseModule*, TArray<FBox2D>>& Extra, TArray<FBox2D>& Out)
+	{
+		auto Hole = [&Out](const FVector4& R)
+		{
+			const FVector2D C(R.X, R.Y), H(R.Z * 0.5f + 6.0f, R.W * 0.5f + 6.0f);
+			Out.Add(FBox2D(C - H, C + H));
+		};
+		if (M->bFloorOpening) { Hole(M->FloorOpeningRect); }
+		if (M->bCeilingOpening) { Hole(M->CeilingOpeningRect); }
+		if (const TArray<FBox2D>* More = Extra.Find(M))
+		{
+			Out.Append(*More);
+		}
+	}
+}
+
+bool AMarsStationGenerator::IsKeptClear(const AMarsBaseModule* M, const FVector2D& Center, const FVector2D& Half) const
+{
+	if (!M)
+	{
+		return false;
+	}
+	TArray<FBox2D> Rects;
+	GatherKeepClear(M, KeepClear, Rects);
+	const FBox2D Me(Center - Half, Center + Half);
+	for (const FBox2D& R : Rects)
+	{
+		if (R.Intersect(Me))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+TArray<FVector2D> AMarsStationGenerator::ClearSpans(const AMarsBaseModule* M, float X0, float X1, float Y, float HalfY) const
+{
+	TArray<FVector2D> Spans = { FVector2D(X0, X1) };
+	if (!M)
+	{
+		return Spans;
+	}
+	TArray<FBox2D> Rects;
+	GatherKeepClear(M, KeepClear, Rects);
+	for (const FBox2D& R : Rects)
+	{
+		if (R.Max.Y < Y - HalfY || R.Min.Y > Y + HalfY)
+		{
+			continue;   // the band misses this rect
+		}
+		TArray<FVector2D> Next;
+		for (const FVector2D& S : Spans)
+		{
+			if (R.Max.X <= S.X || R.Min.X >= S.Y)
+			{
+				Next.Add(S);
+				continue;
+			}
+			if (R.Min.X - S.X > 30.0f) { Next.Add(FVector2D(S.X, R.Min.X)); }
+			if (S.Y - R.Max.X > 30.0f) { Next.Add(FVector2D(R.Max.X, S.Y)); }
+		}
+		Spans = MoveTemp(Next);
+	}
+	return Spans;
 }
 
 AActor* AMarsStationGenerator::SpawnPickup(EMarsItemType Item, int32 Count, AMarsBaseModule* Module, const FVector& LocalPos)
@@ -294,7 +413,14 @@ void AMarsStationGenerator::AddDetail(AMarsBaseModule* M, bool bDuct)
 	const float Start = -Runs * 200.0f;
 	for (int32 i = 0; i < Runs; ++i)
 	{
-		SpawnPropAt(K(EMarsPropKind::PipeRun), M, FVector(Start + i * 400.0f, -W * 0.5f + (bDuct ? 25.0f : 16.0f), H - (bDuct ? 14.0f : 82.0f)), FRotator::ZeroRotator, bDuct ? 0.7f : 0.8f, false);
+		const float PipeScale = bDuct ? 0.7f : 0.8f;
+		// The run's wall plates sit 20 (scaled) behind its first line: put them on the wall.
+		const FVector PipeAt(Start + i * 400.0f, -W * 0.5f + 20.0f * PipeScale, H - (bDuct ? 14.0f : 82.0f));
+		if (IsKeptClear(M, FVector2D(PipeAt.X + 200.0f * PipeScale, PipeAt.Y + 10.0f), FVector2D(200.0f * PipeScale, 22.0f)))
+		{
+			continue;   // e.g. over a stair: it would run through the climber's head
+		}
+		SpawnPropAt(K(EMarsPropKind::PipeRun), M, PipeAt, FRotator::ZeroRotator, PipeScale, false);
 	}
 	if (bDuct)
 	{
@@ -317,7 +443,7 @@ void AMarsStationGenerator::AddDetail(AMarsBaseModule* M, bool bDuct)
 		{
 			const bool bHasDoor = Side < 0 ? (M->bLeftDoorway || M->bLeftWindow) : M->bRightDoorway;
 			const float DoorX = Side < 0 ? M->LeftDoorwayOffset : M->RightDoorwayOffset;
-			if (bHasDoor && FMath::Abs(X - DoorX) < 200.0f)
+			if ((bHasDoor && FMath::Abs(X - DoorX) < 200.0f) || IsKeptClear(M, FVector2D(X, Side * (W * 0.5f - 7.0f)), FVector2D(12.0f, 5.0f)))
 			{
 				continue;
 			}
@@ -436,7 +562,7 @@ void AMarsStationGenerator::PopulateModule(AMarsBaseModule* M, bool bDuct)
 		SpawnStation(AContainmentBoxStation::StaticClass(), M, -60.0f, +1);
 		SpawnStation(AModuleStatusPanel::StaticClass(), M, 330.0f, +1);
 		SpawnPropAt(K(EMarsPropKind::Terrarium), M, FVector(150.0f, 130.0f, 0.0f), FRotator(0, 90, 0), 1.0f, true);
-		SpawnPropAt(K(EMarsPropKind::GlassPartition), M, FVector(-420.0f, 170.0f, 0.0f), FRotator::ZeroRotator, 1.0f, true);
+		SpawnPropAt(K(EMarsPropKind::GlassPartition), M, FVector(-400.0f, 192.0f, 0.0f), FRotator::ZeroRotator, 1.0f, true);   // clear of the J-2 doorway
 		SpawnPropAt(K(EMarsPropKind::HydroponicRack), M, FVector(-120.0f, -110.0f, 0.0f), FRotator(0, 90, 0), 0.8f, true); // culture test rack
 		SpawnLocker(M, 0.0f, -1, K(EMarsPropKind::WallLocker), TEXT("SAMPLE CABINET"), { { EMarsItemType::RockSample, 1 }, { EMarsItemType::RegolithSample, 1 } });
 		break;
@@ -448,6 +574,11 @@ void AMarsStationGenerator::PopulateModule(AMarsBaseModule* M, bool bDuct)
 		SpawnStation(AMarsSaveTerminal::StaticClass(), M, 300.0f, +1);
 		SpawnPropAt(K(EMarsPropKind::GlassPartition), M, FVector(150.0f, 180.0f, 0.0f), FRotator::ZeroRotator, 1.0f, true);
 		SpawnStation(AMarsMedicalDatabase::StaticClass(), M, 0.0f, -1);
+		// The form he signed at the pre-flight medical, on a clipboard by the database.
+		if (WallSpotFree(M, 100.0f, -1, 60.0f))
+		{
+			SpawnKeepsake(static_cast<uint8>(EMarsKeepsake::ConsentForm), M, FVector(100.0f, -HW + 14.0f, 140.0f), 90.0f);
+		}
 		SpawnLocker(M, 380.0f, -1, K(EMarsPropKind::MedCabinet), TEXT("MED CABINET"), { { EMarsItemType::IodinePills, 2 }, { EMarsItemType::MethyleneBlueCartridge, 1 } });
 		if (WallSpotFree(M, -HL + 50.0f, +1, 160.0f))
 		{
@@ -484,6 +615,12 @@ void AMarsStationGenerator::PopulateModule(AMarsBaseModule* M, bool bDuct)
 		// The bunk you sleep in, a second (empty) bunk, personal lockers.
 		SpawnStationAt(AMarsBunkStation::StaticClass(), M, FVector(-HL + 200.0f, -HW + 58.0f, 0.0f), 0.0f);
 		SpawnPropAt(K(EMarsPropKind::Bunk), M, FVector(-HL + 450.0f, -HW + 58.0f, 0.0f), FRotator::ZeroRotator, 1.0f, true);
+		// Home, at the head of your bunk: Mom's letter on your footlocker, June's drawing taped to the wall above it.
+		SpawnKeepsake(static_cast<uint8>(EMarsKeepsake::MotherLetter), M, FVector(-HL + 46.0f, -HW + 42.0f, 23.0f), 0.0f);
+		if (WallSpotFree(M, -HL + 30.0f, -1, 40.0f))
+		{
+			SpawnKeepsake(static_cast<uint8>(EMarsKeepsake::NieceDrawing), M, FVector(-HL + 30.0f, -HW + 5.0f, 118.0f), 90.0f);
+		}
 		SpawnLocker(M, -HL + 160.0f, +1, K(EMarsPropKind::WallLocker), TEXT("PERSONAL LOCKER"), { { EMarsItemType::FoodRation, 1 }, { EMarsItemType::WaterPouch, 1 }, { EMarsItemType::IodinePills, 1 } });
 		SpawnLocker(M, -HL + 270.0f, +1, K(EMarsPropKind::WallLocker), TEXT("CREW LOCKER (EVACUATED)"), {});
 		SpawnStation(AModuleStatusPanel::StaticClass(), M, 120.0f, +1);
@@ -934,7 +1071,11 @@ void AMarsStationGenerator::DecorateSector(AMarsBaseModule* M)
 		const bool bDoor = Side < 0 ? (M->bLeftDoorway || M->bLeftWindow) : M->bRightDoorway;
 
 		// Angled gunmetal panel where wall meets ceiling, carrying the sector light strip (reference profile).
-		SpawnPropTinted(K(EMarsPropKind::CeilingChamfer), M, FVector(0.0f, Side * (W * 0.5f), H), Face, C, FVector(L - 4.0f, Chamfer, 10.0f));
+		// Broken around ceiling openings: a trim strip must not bridge a stair well.
+		for (const FVector2D& Span : ClearSpans(M, -(L - 4.0f) * 0.5f, (L - 4.0f) * 0.5f, Side * (W * 0.5f - Chamfer * 0.5f), Chamfer * 0.5f))
+		{
+			SpawnPropTinted(K(EMarsPropKind::CeilingChamfer), M, FVector((Span.X + Span.Y) * 0.5f, Side * (W * 0.5f), H), Face, C, FVector(Span.Y - Span.X, Chamfer, 10.0f));
+		}
 
 		// Wall cladding where the wall is solid: padded white in the Med-Bay, recessed modular panels elsewhere.
 		if (!bDoor && !bJunction)
@@ -949,7 +1090,7 @@ void AMarsStationGenerator::DecorateSector(AMarsBaseModule* M)
 			{
 				const float X = k * (L * 0.5f - 45.0f);
 				const float DoorX = Side < 0 ? M->LeftDoorwayOffset : M->RightDoorwayOffset;
-				if (bDoor && FMath::Abs(X - DoorX) < 160.0f)
+				if ((bDoor && FMath::Abs(X - DoorX) < 160.0f) || IsKeptClear(M, FVector2D(X, WallY - Side * 5.0f), FVector2D(16.0f, 6.0f)))
 				{
 					continue;
 				}
@@ -964,19 +1105,65 @@ void AMarsStationGenerator::DecorateSector(AMarsBaseModule* M)
 
 	// Ceiling: recessed octagonal lights; cable bundle tucked against the ceiling.
 	const int32 Lights = L > 700.0f ? 3 : 1;
+	TArray<FVector2D> LightsAt;
 	for (int32 i = 0; i < Lights; ++i)
 	{
 		const float X = Lights == 1 ? 0.0f : (-L * 0.33f + i * L * 0.33f);
-		SpawnPropTinted(K(EMarsPropKind::CeilingLight), M, FVector(X, 0.0f, H), FRotator::ZeroRotator, C, FVector(1.0f));
+		// A light fixture never hangs half over a ceiling opening: slide it across the room, or leave it out.
+		for (const float Y : { 0.0f, W * 0.25f, -W * 0.25f })
+		{
+			if (!IsKeptClear(M, FVector2D(X, Y), FVector2D(72.0f, 72.0f)))
+			{
+				SpawnPropTinted(K(EMarsPropKind::CeilingLight), M, FVector(X, Y, H), FRotator::ZeroRotator, C, FVector(1.0f));
+				LightsAt.Add(FVector2D(X, Y));
+				break;
+			}
+		}
 	}
-	SpawnPropTinted(K(EMarsPropKind::CableBundle), M, FVector(0.0f, W * 0.22f, H - 12.0f), FRotator::ZeroRotator, C, FVector(L - 140.0f, 30.0f, 30.0f));
+	// The cable bundle runs along whichever side of the ceiling has no light on it (a light slid sideways to dodge a
+	// stair well used to end up with the cables threaded straight through it); any light still in the way splits it.
+	auto LightsOnLine = [&LightsAt](float Y)
+	{
+		TArray<float> Xs;
+		for (const FVector2D& Lt : LightsAt)
+		{
+			if (FMath::Abs(Lt.Y - Y) < 95.0f)
+			{
+				Xs.Add(Lt.X);
+			}
+		}
+		return Xs;
+	};
+	const float CableY = LightsOnLine(W * 0.22f).Num() <= LightsOnLine(-W * 0.22f).Num() ? W * 0.22f : -W * 0.22f;
+	TArray<FVector2D> CableSpans = ClearSpans(M, -(L - 140.0f) * 0.5f, (L - 140.0f) * 0.5f, CableY, 20.0f);
+	for (const float LX : LightsOnLine(CableY))
+	{
+		TArray<FVector2D> Cut;
+		for (const FVector2D& Span : CableSpans)
+		{
+			if (Span.X < LX - 85.0f) { Cut.Add(FVector2D(Span.X, FMath::Min(Span.Y, LX - 85.0f))); }
+			if (Span.Y > LX + 85.0f) { Cut.Add(FVector2D(FMath::Max(Span.X, LX + 85.0f), Span.Y)); }
+		}
+		CableSpans = Cut;
+	}
+	for (const FVector2D& Span : CableSpans)
+	{
+		if (Span.Y - Span.X >= 30.0f)
+		{
+			SpawnPropTinted(K(EMarsPropKind::CableBundle), M, FVector((Span.X + Span.Y) * 0.5f, CableY, H - 12.0f), FRotator::ZeroRotator, C, FVector(Span.Y - Span.X, 30.0f, 30.0f));
+		}
+	}
 
-	// Floor: diamond-plate walkway down the middle (not in the padded, tiled Med-Bay).
+	// Floor: diamond-plate walkway down the middle (not in the padded, tiled Med-Bay), cut short at a floor opening.
 	if (!bMed)
 	{
-		SpawnPropTinted(K(EMarsPropKind::FloorRunner), M, FVector(0.0f, 0.0f, 0.0f), FRotator::ZeroRotator, C, FVector(L - 20.0f, FMath::Min(W * 0.4f, 140.0f), 2.0f));
+		const float RunW = FMath::Min(W * 0.4f, 140.0f);
+		for (const FVector2D& Span : ClearSpans(M, -(L - 20.0f) * 0.5f, (L - 20.0f) * 0.5f, 0.0f, RunW * 0.5f))
+		{
+			SpawnPropTinted(K(EMarsPropKind::FloorRunner), M, FVector((Span.X + Span.Y) * 0.5f, 0.0f, 0.0f), FRotator::ZeroRotator, C, FVector(Span.Y - Span.X, RunW, 2.0f));
+		}
 	}
-	if (bIndustrial || T == EMarsModuleType::RingCorridor)
+	if ((bIndustrial || T == EMarsModuleType::RingCorridor) && WallSpotFree(M, L * 0.25f, -1, 140.0f) && !IsKeptClear(M, FVector2D(L * 0.25f, -W * 0.5f + 20.0f), FVector2D(30.0f, 20.0f)))
 	{
 		SpawnPropTinted(K(EMarsPropKind::SteamVent), M, FVector(L * 0.25f, -W * 0.5f + 4.0f, 60.0f), FRotator(0.0f, 90.0f, 0.0f), C, FVector(100.0f));
 	}
@@ -1114,6 +1301,7 @@ void AMarsStationGenerator::PlaceNavigationArrows(const TArray<AMarsBaseModule*>
 void AMarsStationGenerator::PlanUpperDeckLinks(TArray<FPlan>& Ring)
 {
 	UnderUpperDeck.Reset();
+	KeepClear.Reset();
 	for (FPlan& P : Ring)
 	{
 		if (P.bJunction && P.JunctionIndex == 3)
@@ -1195,7 +1383,13 @@ void AMarsStationGenerator::BuildUpperDeck(const TArray<FPlan>& Ring, const TArr
 	// Stair tower north of J-4: the flight rises north through an opening in the slab between the two floors.
 	const FVector NorthDir = -Xd;
 	const FVector StairCenter = J4.Center + NorthDir * (J4.Size.X * 0.5f + 2.0f * T + 380.0f);
-	const FVector4 StairWell(-5.0f, -85.0f, 420.0f, 140.0f);   // starts early enough that nobody bumps their head
+	// The flight starts 1.5 m in from the doorway (an entry vestibule: walk in, turn, climb - the first post and the
+	// handrail ends used to sit in the doorway's path) and runs 4.7 m to a 1.3 m landing at the far end.
+	const float StairFootX = -230.0f, StairRun = 470.0f, StairY = -85.0f, StairWidth = 130.0f;
+	// The slab opening starts where a climber's head would reach the Floor 1 ceiling (with margin) and ends just
+	// past the top step; it covers both handrails.
+	const float WellFrom = -90.0f, WellTo = StairFootX + StairRun + 5.0f;
+	const FVector4 StairWell((WellFrom + WellTo) * 0.5f, StairY, WellTo - WellFrom, 140.0f);
 	FPlan StairLo;
 	StairLo.Class = AMarsBaseModule::StaticClass();
 	StairLo.Type = EMarsModuleType::Stairwell;
@@ -1257,6 +1451,9 @@ void AMarsStationGenerator::BuildUpperDeck(const TArray<FPlan>& Ring, const TArr
 	{
 		return;
 	}
+	// The flight and its rails are off limits to the wall / ceiling detail pass (the slab openings are automatic).
+	KeepClear.FindOrAdd(MStairLo).Add(FBox2D(FVector2D(StairFootX - 20.0f, StairY - StairWidth * 0.5f), FVector2D(StairFootX + StairRun + 15.0f, StairY + StairWidth * 0.5f + 10.0f)));
+	KeepClear.FindOrAdd(MStairHi).Add(FBox2D(FVector2D(WellFrom - 10.0f, StairY - StairWidth * 0.5f), FVector2D(WellTo + 10.0f, StairY + 80.0f)));   // rails round the well
 	for (AMarsBaseModule* M : { MDome, MLounge, MCore, MObs, MStairLo, MStairHi })
 	{
 		AddDetail(M, false);
@@ -1290,7 +1487,7 @@ void AMarsStationGenerator::BuildUpperDeck(const TArray<FPlan>& Ring, const TArr
 	};
 
 	// ---- Stairwell: the flight, the guard rail round the well, a window at the landing.
-	SpawnPropTinted(K(EMarsPropKind::Staircase), MStairLo, FVector(-325.0f, -85.0f, 0.0f), FRotator::ZeroRotator, FLinearColor::White, FVector(530.0f, 130.0f, DeckUp.Z), true);
+	SpawnPropTinted(K(EMarsPropKind::Staircase), MStairLo, FVector(StairFootX, StairY, 0.0f), FRotator::ZeroRotator, FLinearColor::White, FVector(StairRun, StairWidth, DeckUp.Z), true);
 	SpawnPropTinted(K(EMarsPropKind::WellRailing), MStairHi, FVector(StairWell.X, StairWell.Y, 0.0f), FRotator::ZeroRotator, FLinearColor(1.0f, 1.0f, 0.0f), FVector(StairWell.Z, StairWell.W, 1.0f), true);
 	SpawnPropTinted(K(EMarsPropKind::ViewportFrame), MStairHi, FVector(MStairHi->RoomSize.X * 0.5f, 0.0f, 95.0f), FRotator(0.0f, 180.0f, 0.0f), FLinearColor::White, FVector(200.0f, 1.0f, 120.0f), false);
 	SpawnProp(K(EMarsPropKind::CircuitBox), MStairLo, 260.0f, +1, 10.0f);
@@ -1332,7 +1529,7 @@ void AMarsStationGenerator::BuildUpperDeck(const TArray<FPlan>& Ring, const TArr
 			static_cast<uint8>(EMarsFlora::Wheat), FVector(190.0f, 90.0f, 42.0f), 1.0f, FLinearColor(0.42f, 0.36f, 0.3f));
 		SpawnPlanter(M, FVector(195.0f, HW - 60.0f, 0.0f), 0.0f, static_cast<uint8>(EMarsPlanterStyle::Pot), static_cast<uint8>(EMarsFlora::Fern),
 			static_cast<uint8>(EMarsFlora::Fern), FVector(46.0f, 46.0f, 40.0f), 1.1f, FLinearColor(0.62f, 0.3f, 0.18f));
-		SpawnPlanter(M, FVector(-215.0f, 40.0f, 0.0f), 0.0f, static_cast<uint8>(EMarsPlanterStyle::Pot), static_cast<uint8>(EMarsFlora::Basil),
+		SpawnPlanter(M, FVector(-215.0f, -165.0f, 0.0f), 0.0f, static_cast<uint8>(EMarsPlanterStyle::Pot), static_cast<uint8>(EMarsFlora::Basil),   // in the corner, not the doorway
 			static_cast<uint8>(EMarsFlora::Basil), FVector(40.0f, 40.0f, 34.0f), 1.0f, FLinearColor(0.86f, 0.86f, 0.84f));
 		SpawnHere(AMarsWateringCan::StaticClass(), M, FVector(70.0f, HW - 70.0f, 0.0f), 200.0f, [](AActor*) {});
 		SpawnPropTinted(K(EMarsPropKind::GeodesicDome), M, FVector(0.0f, 0.0f, M->RoomSize.Z + T), FRotator::ZeroRotator, M->SectorColor,
@@ -1361,7 +1558,8 @@ void AMarsStationGenerator::BuildUpperDeck(const TArray<FPlan>& Ring, const TArr
 		{
 			SpawnProp(K(EMarsPropKind::ServerRack), M, X, -1, 40.0f);
 		}
-		SpawnPropAt(K(EMarsPropKind::PipeRun), M, FVector(0.0f, 60.0f, M->RoomSize.Z - 26.0f), FRotator::ZeroRotator, 0.8f, false);
+		// Coolant run on the north wall (it used to hang mid-room under the ceiling with nothing holding it).
+		SpawnPropAt(K(EMarsPropKind::PipeRun), M, FVector(160.0f, M->RoomSize.Y * 0.5f - 16.0f, M->RoomSize.Z - 82.0f), FRotator(0.0f, 180.0f, 0.0f), 0.8f, false);
 		InnerHatch = Cast<AMarsRoofHatch>(SpawnHere(AMarsRoofHatch::StaticClass(), M, FVector(-180.0f, -140.0f, 0.0f), 0.0f, [&](AActor* A)
 		{
 			CastChecked<AMarsRoofHatch>(A)->CeilingHeight = M->RoomSize.Z;
@@ -1378,7 +1576,11 @@ void AMarsStationGenerator::BuildUpperDeck(const TArray<FPlan>& Ring, const TArr
 		SpawnStation(AModuleStatusPanel::StaticClass(), M, -150.0f, +1);
 	}
 
-	// ---- Exterior: shell detail on every new module; rooftop gear only where nobody walks.
+	// ---- Exterior: shell detail on every new module; rooftop gear only where nobody walks. The lower halves of the
+	// stair tower and the chute have Floor 2 on top: "rooftop" gear there would sit inside the upper rooms (a
+	// scrubber used to stand in the ladder hole and a pipe run lay across the stair well).
+	UnderUpperDeck.Add(MStairLo);
+	UnderUpperDeck.Add(MChuteLo);
 	for (AMarsBaseModule* M : { MDome, MLounge, MCore, MObs, MStairLo, MStairHi, MChuteLo, MChuteHi })
 	{
 		DecorateExterior(M, false);
@@ -1450,8 +1652,9 @@ void AMarsStationGenerator::DecorateExterior(AMarsBaseModule* M, bool bRoofServi
 		// Running lights along the roof edge in the sector colour.
 		SpawnPropTinted(K(EMarsPropKind::SectorTrim), M, FVector(0.0f, OutY + Side * 2.0f, Roof - 18.0f), FRotator(0.0f, Side > 0 ? 0.0f : 180.0f, 0.0f), M->SectorColor, FVector(L, 4.0f, 10.0f));
 	}
-	// Roof: coolant pipe runs; scrubbers / greenhouse dome by sector (none under the upper deck or on it).
-	if (!bRoofServices || UnderUpperDeck.Contains(M))
+	// Roof: coolant pipe runs; scrubbers / greenhouse dome by sector (none under the upper deck or on it, and never
+	// on a roof with an opening in it).
+	if (!bRoofServices || UnderUpperDeck.Contains(M) || M->bCeilingOpening)
 	{
 		return;
 	}

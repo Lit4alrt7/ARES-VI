@@ -2,7 +2,7 @@
 
 Where ARES-VI is, what comes next, and what has to be true before each release goes out.
 
-**Current release:** [v0.2.0](https://github.com/Lit4alrt7/ARES-VI/releases/tag/v0.2.0), the 12-Sol campaign build (30 November 2026).
+**Current release:** [v0.2.1](https://github.com/Lit4alrt7/ARES-VI/releases/tag/v0.2.1), wreck sites in the map, the game-feel pass and the first teaser (11 December 2026). What changed: [CHANGELOG.md](../CHANGELOG.md).
 
 ## Phases
 
@@ -11,21 +11,22 @@ Where ARES-VI is, what comes next, and what has to be true before each release g
 | 1 | Foundation | Procedural station and props, habitat simulation (pressure, heat, seals, CO2, hull), body and disease model, A.R.I.A., the creature and phantom damage, PS1 look, procedural audio | ✅ Done | — |
 | 2 | Campaign | 12 Sols in four acts, sleep gating, RTG choice, nine-page epilogue, free roam | ✅ Done | v0.2.0 |
 | 3 | Base and rover | Floor 2 (Observation Deck, A.R.I.A. Core, Upper Bio-Dome, Crew Lounge), roof access, duct M-1 with two-sided vent hatches, RV-1 tracked rover, physical cargo and crating, CCTV monitor, six task screens, one-time hints | ✅ Done | v0.2.0 |
-| 4 | Wreck expeditions | KESTREL, MERIDIAN and the optional TETHYS; radiation dose and shielding; the creature in the wrecks | 🟡 In code, sites not yet in the map | **v0.2.1** |
+| 4 | Wreck expeditions | KESTREL, MERIDIAN and the optional TETHYS; radiation dose and shielding; the creature in the wrecks | ✅ Done | v0.2.1 |
+| 4b | Game feel | Surface footsteps, suit weight and landings, interaction feedback, clean screen exits, layered ambience, base escalation, claustrophobia, keepsakes, mission log | ✅ Done | v0.2.1 |
 | 5 | Story update | The Caracas engineer and his family, the relays failing on Sol 2, the daughter's drawing and the wife's message, the guilt-voiced creature, bunk scenes | 🔵 In development | **v0.3.0** |
-| 6 | Showcase | Trailer, wreck screenshots and GIFs, wiki published | 🔵 In development | **v0.3.0** |
+| 6 | Showcase | Teaser, smooth gameplay clips, wreck screenshots (done in v0.2.1); full trailer and the published wiki | 🟡 Partly done | **v0.3.0** |
 | 7 | Playtest and polish | Full-campaign runs, pacing pass, performance pass, intro music, portable launcher scripts | ⚪ Planned | **v1.0.0** |
 
 ## Milestones
 
-### v0.2.1: wreck sites in the map
+### v0.2.1: wreck sites in the map ✅
 
-- [ ] Regenerate `AresStation.umap` with the surface generator (`Content/Python/setup_mars_project.py`) so the KESTREL, MERIDIAN and TETHYS sites and beacons exist, and save it
-- [ ] Check the map contains `AMarsWreck` actors tagged `WRECK_KESTREL`, `WRECK_MERIDIAN`, `WRECK_TETHYS`
-- [ ] Play Sol 6 from a checkpoint: drive to the KESTREL, enter, take the cipher core, leave by the maintenance trunk, dock
-- [ ] Play Sol 10 (MERIDIAN) and the optional TETHYS
-- [ ] Capture wreck stills and a GIF (`Scripts/Capture-Media.ps1`, add `MarsRoverTo_WRECK-KESTREL` to a scene)
-- [ ] Package, smoke-test, publish v0.2.1; remove the Sol 6 known issue from the README, wiki and release notes
+- [x] Regenerate `AresStation.umap` with the surface generator (`Content/Python/setup_mars_project.py`) so the KESTREL, MERIDIAN and TETHYS sites and beacons exist, and save it
+- [x] Check the map contains the three wrecks and their objectives (cipher core, waveguide + cryo-pump, medical cache)
+- [x] Sol 6 by automated story test: arrive at the KESTREL (step completes), take the cipher core, leave the hull, "OUT OF KESTREL" checkpoint
+- [ ] Play Sol 6 by hand through the maintenance trunk, and Sol 10 (MERIDIAN) and the optional TETHYS end to end *(carried to playtesting)*
+- [x] Capture wreck stills and clips (`wreck-kestrel`, `clip-wreck` in `Scripts/Capture-Media.ps1`)
+- [x] Package, smoke-test, publish v0.2.1; remove the Sol 6 known issue from the README, wiki and release notes
 
 ### v0.3.0: story update
 
@@ -37,7 +38,7 @@ Where ARES-VI is, what comes next, and what has to be true before each release g
 - [ ] The creature speaks ("You left them there." "You won't make it." "It wasn't worth it."), escalating by act
 - [ ] Night visits in the bunk
 - [ ] Epilogue rewritten for the new ending
-- [ ] Trailer cut and linked in the README's trailer slot
+- [ ] Full trailer cut from the new scenes and linked in the README's trailer slot (the v0.2.1 teaser holds the slot until then)
 - [ ] Wiki published to the Wiki tab (`Scripts/Publish-Wiki.ps1`)
 
 ### v1.0.0: full release

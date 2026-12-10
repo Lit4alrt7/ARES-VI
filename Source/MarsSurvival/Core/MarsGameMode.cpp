@@ -17,11 +17,15 @@
 #include "Player/PlayerBiometricsComponent.h"
 #include "Core/MarsUserSettings.h"
 #include "Player/MarsCharacter.h"
+#include "Player/MarsClaustrophobiaComponent.h"
+#include "Core/MarsDirector.h"
 #include "UI/IntroBriefingWidget.h"
 #include "UI/SplashIntroWidget.h"
 #include "Core/MarsTutorialManager.h"
 #include "Audio/MarsAudioManager.h"
 #include "World/MarsShuttle.h"
+#include "World/MarsSolarStormManager.h"
+#include "Hallucination/HallucinationPhantom.h"
 #include "EngineUtils.h"
 #include "World/MarsStationSubsystem.h"
 #include "Blueprint/UserWidget.h"
@@ -32,6 +36,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
+#include "UnrealClient.h"
 
 AMarsGameMode::AMarsGameMode()
 {
@@ -93,9 +98,71 @@ void AMarsGameMode::BeginPlay()
 		}));
 	}
 
+	// Dev capture: "-AutoClip=6,8" saves every rendered frame (UI included) from 6 s to 14 s as
+	// Saved/Screenshots/Clip/frame_NNNNN.png. Run it with "-BENCHMARK -FPS=24 -UseFixedTimeStep": each frame is then
+	// exactly 1/24 s of game time, so the sequence plays back smoothly however long each frame takes to render and save.
+	FString ClipSpec;
+	if (FParse::Value(FCommandLine::Get(), TEXT("AutoClip="), ClipSpec, false))
+	{
+		FString StartText = ClipSpec;
+		FString LengthText = TEXT("6");
+		ClipSpec.Split(TEXT(","), &StartText, &LengthText);
+		const float ClipStart = FMath::Max(FCString::Atof(*StartText), 0.0f);
+		const float ClipEnd = ClipStart + FMath::Clamp(FCString::Atof(*LengthText), 0.1f, 120.0f);
+		const FString ClipDir = FPaths::ScreenShotDir() / TEXT("Clip");
+		TSharedRef<float> ClipElapsed = MakeShared<float>(0.0f);
+		TSharedRef<int32> ClipFrame = MakeShared<int32>(0);
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([ClipElapsed, ClipFrame, ClipStart, ClipEnd, ClipDir](float Dt)
+		{
+			*ClipElapsed += Dt;
+			if (*ClipElapsed < ClipStart)
+			{
+				return true;
+			}
+			if (*ClipElapsed > ClipEnd)
+			{
+				UE_LOG(LogMarsSurvival, Log, TEXT("AutoClip done: %d frames from %.1f s to %.1f s"), *ClipFrame, ClipStart, ClipEnd);
+				return false;
+			}
+			FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%s/frame_%05d.png"), *ClipDir, *ClipFrame), true, false);
+			++(*ClipFrame);
+			return true;
+		}));
+	}
+
+	// Dev perf: "-LogFps" logs frames per second, the slowest frame and where the player is, once a second.
+	if (FParse::Param(FCommandLine::Get(), TEXT("LogFps")))
+	{
+		struct FFpsWindow { float Time = 0.0f; float Worst = 0.0f; int32 Frames = 0; };
+		TSharedRef<FFpsWindow> Window = MakeShared<FFpsWindow>();
+		TWeakObjectPtr<UWorld> WeakWorld = GetWorld();
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Window, WeakWorld](float Dt)
+		{
+			if (!WeakWorld.IsValid())
+			{
+				return false;
+			}
+			Window->Time += Dt;
+			Window->Worst = FMath::Max(Window->Worst, Dt);
+			++Window->Frames;
+			if (Window->Time >= 1.0f)
+			{
+				const AMarsCharacter* Player = Cast<AMarsCharacter>(UGameplayStatics::GetPlayerPawn(WeakWorld.Get(), 0));
+				const AMarsBaseModule* Where = Player ? Player->GetCurrentModule() : nullptr;
+				const UMarsClaustrophobiaComponent* Claustro = Player ? Player->GetClaustrophobia() : nullptr;
+				const UMarsDirector* Base = UMarsDirector::Get(WeakWorld.Get());
+				UE_LOG(LogMarsSurvival, Log, TEXT("Fps %.0f (worst frame %.0f ms) in %s  cramped %.2f dread %.2f tension %.2f"), Window->Frames / Window->Time, Window->Worst * 1000.0f,
+					Where ? *Where->GetModuleName() : TEXT("outside"), Claustro ? Claustro->GetCramped01() : 0.0f, Claustro ? Claustro->GetDread01() : 0.0f,
+					Base ? Base->GetTension01() : 0.0f);
+				*Window = FFpsWindow();
+			}
+			return true;
+		}));
+	}
+
 	// Dev capture: "-DevCmdAt=6 -DevCmd=MarsSetStage 3|MarsSpawnPhantom" runs console commands at N seconds.
-	// Further batches: "-DevCmd2At=8 -DevCmd2=..." and "-DevCmd3At=..." (e.g. teleport first, then use).
-	for (const TCHAR* Suffix : { TEXT(""), TEXT("2"), TEXT("3") })
+	// Further batches: "-DevCmd2At=8 -DevCmd2=..." up to "-DevCmd9At=..." (e.g. teleport first, then use; or a survey).
+	for (const TCHAR* Suffix : { TEXT(""), TEXT("2"), TEXT("3"), TEXT("4"), TEXT("5"), TEXT("6"), TEXT("7"), TEXT("8"), TEXT("9") })
 	{
 		float DevAt = -1.0f;
 		FString DevCmds;
@@ -357,6 +424,7 @@ void AMarsGameMode::Tick(float DeltaSeconds)
 		return;
 	}
 	MissionElapsed += DeltaSeconds;
+	UpdateInterruptGuard();
 
 	// Automatic checkpoints: only inside a pressurised module, never during Stage 4 collapse.
 	CheckpointTimer += DeltaSeconds;
@@ -478,6 +546,100 @@ void AMarsGameMode::RestoreGameInput()
 		if (AMarsHUD* Hud = Cast<AMarsHUD>(PC->GetHUD()))
 		{
 			Hud->SetHUDVisible(true);
+		}
+	}
+}
+
+void AMarsGameMode::UpdateInterruptGuard()
+{
+	AMarsCharacter* Player = Cast<AMarsCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	const bool bLiveScreen = Minigame || CctvScreen || AriaTerminal || RecConsole;
+	if (!bLiveScreen || !Player || PauseMenu || InventoryScreen)
+	{
+		bGuardArmed = false;
+		return;
+	}
+	const UPlayerBiometricsComponent* Bio = Player->GetBiometrics();
+	const float Dose = Bio ? Bio->CurrentDoseRateMsvPerHour : 0.0f;
+	const UMarsSolarStormManager* Storm = UMarsSolarStormManager::Get(this);
+	const bool bStorm = Storm && Storm->IsThreat();
+	if (!bGuardArmed)
+	{
+		// Baseline at the moment the screen opened: a storm that is already raging, or a hot room you chose to work
+		// in, does not throw you out - only something new does.
+		bGuardArmed = true;
+		bGuardStorm = bStorm;
+		GuardDose = Dose;
+		return;
+	}
+	GuardDose = FMath::Min(GuardDose, Dose);
+	bGuardStorm = bGuardStorm && bStorm;
+
+	FString Reason;
+	if (Player->IsDead())
+	{
+		InterruptPanels(FString());
+		return;
+	}
+	if (bStorm && !bGuardStorm)
+	{
+		Reason = TEXT("SOLAR STORM WARNING - GET TO THE SHELTER");
+	}
+	else if (Dose > FMath::Max(GuardDose * 3.0f, GuardDose + 5.0f))
+	{
+		Reason = FString::Printf(TEXT("RADIATION SPIKE - %.0f mSv/h"), Dose);
+	}
+	else
+	{
+		const FVector Eye = Player->GetActorLocation();
+		for (TActorIterator<AHallucinationPhantom> It(GetWorld()); It; ++It)
+		{
+			if (It->IsMenacing(Eye, 450.0f))
+			{
+				Reason = TEXT("MOVEMENT RIGHT BEHIND YOU");
+				break;
+			}
+		}
+	}
+	if (!Reason.IsEmpty())
+	{
+		InterruptPanels(Reason);
+	}
+}
+
+void AMarsGameMode::InterruptPanels(const FString& Reason)
+{
+	bGuardArmed = false;
+	if (Minigame)
+	{
+		FinishMinigame(false);
+	}
+	if (CctvScreen)
+	{
+		CloseCctv();
+	}
+	if (AriaTerminal)
+	{
+		CloseAriaTerminal();
+	}
+	if (RecConsole)
+	{
+		CloseRecConsole();
+	}
+	RestoreGameInput();
+	if (Reason.IsEmpty())
+	{
+		return;
+	}
+	UE_LOG(LogMarsSurvival, Log, TEXT("Screen interrupted: %s"), *Reason);
+	if (AMarsCharacter* Player = Cast<AMarsCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		Player->ShowNotification(FText::FromString(Reason + TEXT("  //  YOU PULL BACK FROM THE PANEL")), 3.5f);
+		Player->AddViewImpulse(1.6f, -1.2f);
+		if (UMarsAudioManager* Audio = Player->GetAudioManager())
+		{
+			Audio->PlaySwitchClick(2);
+			Audio->PlayUIBeep(0.6f);
 		}
 	}
 }

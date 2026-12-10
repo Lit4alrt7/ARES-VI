@@ -30,7 +30,7 @@ The wiki describes both the game you can download and the game being built. Ever
 
 ## Current release
 
-**v0.2.0** (30 November 2026): the 12-Sol campaign build. The story stops at Sol 6 in this build because the wreck sites aren't in its map yet; see [FAQ & Troubleshooting](05-FAQ-and-Troubleshooting.md#the-story-wont-continue-on-sol-6).
+**v0.2.1** (11 December 2026): the wreck sites are in the map, so the campaign plays past Sol 6. Also new: a game-feel pass (footsteps by surface, suit weight, landings, interaction feedback), a station that turns against the rooms you trust, claustrophobia, keepsakes, the pause-menu mission log, and the first gameplay teaser. Full list: [CHANGELOG](https://github.com/Lit4alrt7/ARES-VI/blob/main/CHANGELOG.md).
 
 ## More
 

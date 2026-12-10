@@ -122,7 +122,12 @@ TArray<FMarsSettingsPanel::FRow> FMarsSettingsPanel::BuildRows() const
 			Add(TEXT("Resolution"), FString::Printf(TEXT("%d x %d"), Res.X, Res.Y));
 			Add(TEXT("V-Sync"), OnOff(G->IsVSyncEnabled()));
 			Add(TEXT("Frame limit"), Limit <= 0.0f ? TEXT("UNLIMITED") : FString::Printf(TEXT("%d FPS"), FMath::RoundToInt(Limit)));
-			Add(TEXT("Render quality"), FString::Printf(TEXT("%d / 3"), FMath::Clamp(G->GetOverallScalabilityLevel(), 0, 3)), FMath::Clamp(G->GetOverallScalabilityLevel(), 0, 3) / 3.0f);
+			// Overall is -1 once one group (shadows) is set apart from the rest: show that honestly.
+			const int32 Overall = G->GetOverallScalabilityLevel();
+			Add(TEXT("Render quality"), Overall < 0 ? FString(TEXT("CUSTOM")) : FString::Printf(TEXT("%d / 3"), FMath::Clamp(Overall, 0, 3)), Overall < 0 ? 0.5f : FMath::Clamp(Overall, 0, 3) / 3.0f);
+			static const TCHAR* ShadowNames[] = { TEXT("LOW"), TEXT("MEDIUM"), TEXT("HIGH"), TEXT("EPIC") };
+			const int32 Shadows = FMath::Clamp(G->GetShadowQuality(), 0, 3);
+			Add(TEXT("Shadow quality"), ShadowNames[Shadows], Shadows / 3.0f);
 		}
 		break;
 	}
@@ -219,7 +224,13 @@ void FMarsSettingsPanel::Adjust(int32 RowIndex, int32 Dir, UWorld* World)
 				G->SetFrameRateLimit(FrameLimits[(FrameLimitIndex(G->GetFrameRateLimit()) + Dir + N) % N]);
 				break;
 			}
-			case 4: G->SetOverallScalabilityLevel(FMath::Clamp(G->GetOverallScalabilityLevel() + Dir, 0, 3)); break;
+			case 4:
+			{
+				const int32 Overall = G->GetOverallScalabilityLevel();
+				G->SetOverallScalabilityLevel(FMath::Clamp((Overall < 0 ? 2 : Overall) + Dir, 0, 3));
+				break;
+			}
+			case 5: G->SetShadowQuality(FMath::Clamp(G->GetShadowQuality() + Dir, 0, 3)); break;
 			}
 			G->ApplySettings(false);
 		}

@@ -83,8 +83,58 @@ $Catalog = [ordered]@{
         Args  = @("-EvaUnlocked", "-DevCmdAt=1", "-DevCmd=MarsSkipTutorial|MarsSetHour_17", "-AutoBoard", "-AutoLookAround")
         Shots = Range 6 17 1
     }
-    # Wreck shots: once the map is regenerated with the wrecks, add "|MarsRoverTo_WRECK-KESTREL" to a scene's
-    # -DevCmd (MarsRoverTo turns "-" back into "_"). The v0.2.0 map has no wreck actors, so it does nothing there.
+    # Wreck sites: MarsRoverTo turns "-" back into "_", so WRECK-KESTREL is the WRECK_KESTREL site.
+    "wreck-kestrel" = @{
+        Args  = @("-EvaUnlocked", "-DevCmdAt=1", "-DevCmd=MarsSkipTutorial|MarsSetHour_15|MarsRoverTo_WRECK-KESTREL_1400", "-AutoBoard", "-AutoLookAround")
+        Shots = @(13.5, 14.5, 15.5)
+    }
+    "keepsakes" = @{
+        # Mom's letter on the footlocker and June's drawing above the bunk (SEC-07), read; the clipboard in the Med-Bay.
+        Args  = @("-DevCmdAt=5", "-DevCmd=MarsSkipTutorial|MarsDoffSuit",
+                  "-DevCmd2At=7", "-DevCmd2=MarsLookAt_MarsKeepsake_1_80", "-DevCmd3At=8", "-DevCmd3=MarsUse_0.1",
+                  "-DevCmd4At=11", "-DevCmd4=MarsLookAt_MarsKeepsake_2_95", "-DevCmd5At=12", "-DevCmd5=MarsUse_0.1",
+                  "-DevCmd6At=15", "-DevCmd6=MarsLookAt_MarsKeepsake_0_120")
+        Shots = @(9.5, 13.5, 16.5)
+    }
+    "mission-log" = @{
+        Args  = @("-AutoMissionLog", "-DevCmdAt=4", "-DevCmd=MarsStoryStep_44",
+                  "-DevCmd2At=6", "-DevCmd2=MarsLookAt_MarsKeepsake_1_80", "-DevCmd3At=7", "-DevCmd3=MarsUse_0.1",
+                  "-DevCmd4At=10", "-DevCmd4=MarsPause")
+        Shots = @(12)
+    }
+
+    # ---- Clips: every frame at a fixed 24 fps of game time (smooth video for the demo GIF and the teaser) ----
+    # Clip = @(start seconds, length seconds). Frames -> Saved\MediaClips\<scene>\, video -> Saved\MediaClips\<scene>.mp4.
+    "clip-rover" = @{
+        Args = @("-EvaUnlocked", "-DevCmdAt=1", "-DevCmd=MarsSkipTutorial|MarsSetHour_16", "-AutoBoard", "-AutoDrive")
+        Clip = @(7, 6)
+    }
+    "clip-wreck" = @{
+        Args = @("-EvaUnlocked", "-DevCmdAt=1", "-DevCmd=MarsSkipTutorial|MarsSetHour_15|MarsRoverTo_WRECK-KESTREL_1400", "-AutoBoard", "-AutoLookAround")
+        Clip = @(11.5, 6)
+    }
+    "clip-station" = @{
+        # Walking the Bio-Dome like a player: head bob, footsteps, the racks going past.
+        Args = @("-DevCmdAt=4", "-DevCmd=MarsSkipTutorial|MarsDoffSuit",
+                 "-DevCmd2At=5", "-DevCmd2=MarsGoTo_BIO-DOME_-300_0_0_-4|MarsRoute_BIO-DOME_-300,0/300,0")
+        Clip = @(6, 6)
+    }
+    "clip-watering" = @{
+        Args = @("-DevCmdAt=6", "-DevCmd=MarsSkipTutorial|MarsDoffSuit", "-DevCmd2At=8", "-DevCmd2=MarsMinigame_0", "-AutoMinigame")
+        Clip = @(9, 5)
+    }
+    "clip-cctv" = @{
+        Args = @("-DevCmdAt=6", "-DevCmd=MarsSkipTutorial|MarsSetStage_3", "-DevCmd2At=8", "-DevCmd2=MarsCctv_1",
+                 "-DevCmd3At=9.5", "-DevCmd3=MarsCctv_3|MarsFeedGhost_3", "-DevCmd4At=11", "-DevCmd4=MarsCctv_5")
+        Clip = @(8.4, 4.6)
+    }
+    "clip-creature" = @{
+        # Night in the crew quarters; a phantom is projected ahead and comes for you.
+        Args = @("-DevCmdAt=4", "-DevCmd=MarsSkipTutorial|MarsDoffSuit|MarsSetHour_23|MarsSetStage_3",
+                 "-DevCmd2At=5", "-DevCmd2=MarsGoTo_CREW_-150_0_0_-3", "-DevCmd3At=6.5", "-DevCmd3=MarsSpawnPhantom")
+        Clip = @(6, 5)
+    }
+
     "minigame-watering" = @{
         Args  = @("-DevCmdAt=6", "-DevCmd=MarsSkipTutorial|MarsDoffSuit", "-DevCmd2At=8", "-DevCmd2=MarsMinigame_0", "-AutoMinigame")
         Shots = Range 10 14 0.25
@@ -116,31 +166,64 @@ if (-not $FFmpeg) {
 
 New-Item -ItemType Directory -Force $MediaDir | Out-Null
 
+$ClipRoot = Join-Path $ProjectRoot "Saved\MediaClips"
+# The engine writes clip frames to Screenshots\<platform>\Clip (WindowsEditor here).
+
 foreach ($name in $Scenes) {
     if (-not $Catalog.Contains($name)) { Write-Warning "Unknown scene '$name' - skipped"; continue }
     $scene = $Catalog[$name]
+    $isClip = $null -ne $scene.Clip
     $shots = @($scene.Shots)
-    Write-Host "=== $name ($($shots.Count) frame(s))"
 
     $start = Get-Date
     $argsList = @("`"$Project`"", $Map, "-game", "-RenderOffScreen", "-nosound", "-windowed",
-                  "-ResX=$Width", "-ResY=$Height", "-NoBriefing", "-NoHintSave", "-log",
-                  "-AutoShot=$($shots -join ',')") + $scene.Args
+                  "-ResX=$Width", "-ResY=$Height", "-NoBriefing", "-NoHintSave", "-log")
+    if ($isClip) {
+        # Fixed time step: every rendered frame is exactly 1/24 s of game time.
+        Write-Host "=== $name (clip: $($scene.Clip[1]) s at 24 fps)"
+        Get-ChildItem $ShotsRoot -Directory -Recurse -Filter "Clip" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
+        $argsList += @("-AutoClip=$($scene.Clip[0]),$($scene.Clip[1])", "-BENCHMARK", "-FPS=24", "-UseFixedTimeStep")
+        $donePattern = "AutoClip done"
+    } else {
+        Write-Host "=== $name ($($shots.Count) frame(s))"
+        $argsList += "-AutoShot=$($shots -join ',')"
+        $donePattern = "AutoShot $($shots.Count - 1) at"
+    }
+    $argsList += $scene.Args
     $proc = Start-Process -FilePath $Editor -ArgumentList $argsList -PassThru
 
-    # Wait for the last AutoShot line, then give the PNG a moment to hit the disk.
-    $lastIndex = $shots.Count - 1
+    # Wait for the last frame's log line, then give the PNG a moment to hit the disk.
     $deadline = $start.AddSeconds($TimeoutSeconds)
     $done = $false
     while ((Get-Date) -lt $deadline -and -not $proc.HasExited) {
         Start-Sleep -Seconds 2
         if ((Test-Path $LogFile) -and (Get-Item $LogFile).LastWriteTime -gt $start) {
-            if (Select-String -Path $LogFile -Pattern "AutoShot $lastIndex at" -Quiet) { $done = $true; break }
+            if (Select-String -Path $LogFile -Pattern $donePattern -SimpleMatch -Quiet) { $done = $true; break }
         }
     }
     Start-Sleep -Seconds 3
     if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
     if (-not $done) { Write-Warning "$name timed out before the last frame." }
+
+    if ($isClip) {
+        $frames = @(Get-ChildItem $ShotsRoot -Recurse -Filter "frame_*.png" -ErrorAction SilentlyContinue |
+            Where-Object { $_.Directory.Name -eq "Clip" } | Sort-Object Name)
+        if ($frames.Count -lt 2) { Write-Warning "$name produced no clip frames."; continue }
+        $dir = Join-Path $ClipRoot $name
+        if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        $i = 0
+        foreach ($f in $frames) { Move-Item $f.FullName (Join-Path $dir ("f{0:D5}.png" -f $i)); $i++ }
+        Write-Host "  $($frames.Count) frame(s) -> Saved\MediaClips\$name\"
+        if ($FFmpeg) {
+            $mp4 = Join-Path $ClipRoot "$name.mp4"
+            & $FFmpeg -y -loglevel error -framerate 24 -i (Join-Path $dir "f%05d.png") -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -movflags +faststart $mp4
+            $still = Join-Path $ClipRoot "$name.jpg"
+            & $FFmpeg -y -loglevel error -i (Join-Path $dir ("f{0:D5}.png" -f [int]($frames.Count * 0.6))) -q:v 3 $still
+            if (Test-Path $mp4) { Write-Host ("  Video -> Saved\MediaClips\{0}.mp4 ({1:N1} MB)" -f $name, ((Get-Item $mp4).Length / 1MB)) }
+        }
+        continue
+    }
 
     $frames = Get-ChildItem $ShotsRoot -Recurse -Filter *.png -ErrorAction SilentlyContinue |
         Where-Object { $_.LastWriteTime -gt $start } | Sort-Object LastWriteTime

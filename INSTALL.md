@@ -34,6 +34,10 @@ Get-FileHash .\ARES-IV-Win64.zip -Algorithm SHA256
 
 If the hash doesn't match, the download is damaged or isn't the official file. Download it again from the Releases page.
 
+### Download by torrent (optional)
+
+If the direct download is slow or keeps breaking, each release from v0.2.1 also has `ARES-IV-Win64.torrent` and `MAGNET.txt`. Open either one in a BitTorrent client (qBittorrent, Transmission, Deluge…). The torrent is web-seeded from the GitHub release, so it works even when nobody else is seeding. You get the same zip, so check it the same way.
+
 ### Updating
 
 Download the new zip and extract it over the old folder (or into a new one). Saves and settings live outside the game folder, so they carry over.

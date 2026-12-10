@@ -220,7 +220,7 @@ namespace
 		I_WhoAria, I_AriaMind, I_AriaLonely, I_AriaAge, I_AriaGender, I_WhoMe, I_Family, I_Okafor, I_Father, I_Crew, I_Directorate, I_Ares3, I_MarsFact,
 		I_Rescue, I_Survive, I_Sleep, I_Food, I_Joke, I_Story, I_Riddle, I_Game, I_Music, I_Compliment, I_Love, I_Insult, I_Apology, I_Thanks, I_Bye, I_Laugh,
 		I_Ack, I_Meaning, I_Favourite, I_Opinion, I_VoiceHelp, I_Controls, I_Save, I_Power, I_Cctv, I_Station, I_History, I_Flirt,
-		I_Upstairs, I_View, I_Samples, I_Tasks, I_Vents, I_Roof, I_IntentCount
+		I_Upstairs, I_View, I_Samples, I_Tasks, I_Vents, I_Roof, I_Wreck, I_Radiation, I_Tight, I_Anomaly, I_IntentCount
 	};
 
 	struct AdFPat { const TCHAR* Text; int32 Weight; };
@@ -244,6 +244,21 @@ namespace
 			{ I_Tasks,       { { TEXT("watering"), 4 }, { TEXT("treadmill"), 4 }, { TEXT("running task"), 4 }, { TEXT("synthesizer"), 4 }, { TEXT("synthesis"), 4 }, { TEXT("unpacking"), 4 }, { TEXT("glovebox"), 4 }, { TEXT("biometric scan"), 4 }, { TEXT("chores"), 4 }, { TEXT("minigame"), 4 }, { TEXT("tasks"), 2 } } },
 			{ I_Vents,       { { TEXT("vent"), 2 }, { TEXT("duct"), 4 }, { TEXT("shaft"), 4 }, { TEXT("crawlspace"), 5 }, { TEXT("chute"), 4 }, { TEXT("ladder"), 3 }, { TEXT("vent hatch"), 5 }, { TEXT("jammed"), 3 }, { TEXT("airflow"), 4 } } },
 			{ I_Roof,        { { TEXT("roof"), 4 }, { TEXT("catwalk"), 5 }, { TEXT("antenna"), 4 }, { TEXT("relay panel"), 5 }, { TEXT("weather mast"), 5 }, { TEXT("solar tracker"), 5 }, { TEXT("roof hatch"), 5 } } },
+			{ I_Wreck,       { { TEXT("wreck"), 5 }, { TEXT("wrecks"), 5 }, { TEXT("wreckage"), 5 }, { TEXT("kestrel"), 6 }, { TEXT("meridian"), 6 }, { TEXT("tethys"), 6 }, { TEXT("sv 7"), 6 },
+				{ TEXT("crash site"), 6 }, { TEXT("crashed"), 3 }, { TEXT("satellite"), 4 }, { TEXT("derelict"), 5 }, { TEXT("spaceship"), 3 }, { TEXT("ship"), 2 }, { TEXT("salvage"), 3 },
+				{ TEXT("cipher core"), 6 }, { TEXT("waveguide"), 6 }, { TEXT("medical cache"), 6 } } },
+			{ I_Radiation,   { { TEXT("radiation"), 5 }, { TEXT("rads"), 5 }, { TEXT("rad"), 3 }, { TEXT("geiger"), 5 }, { TEXT("dosimeter"), 5 }, { TEXT("sievert"), 5 }, { TEXT("sieverts"), 5 },
+				{ TEXT("~millisievert"), 5 }, { TEXT("radioactive"), 5 }, { TEXT("irradiated"), 5 }, { TEXT("clicking"), 3 }, { TEXT("counter"), 2 }, { TEXT("shield"), 2 },
+				{ TEXT("isotope"), 4 }, { TEXT("reactor"), 3 }, { TEXT("my dose"), 4 }, { TEXT("how hot"), 4 }, { TEXT("amifostine"), 4 } } },
+			{ I_Tight,       { { TEXT("claustrophobic"), 7 }, { TEXT("claustrophobia"), 7 }, { TEXT("tight space"), 6 }, { TEXT("too tight"), 6 }, { TEXT("so tight"), 5 }, { TEXT("cramped"), 6 },
+				{ TEXT("walls closing"), 7 }, { TEXT("closing in"), 5 }, { TEXT("cannot breathe"), 5 }, { TEXT("panic attack"), 6 }, { TEXT("trapped"), 4 }, { TEXT("feel trapped"), 6 },
+				{ TEXT("squeeze"), 4 }, { TEXT("too small"), 4 } } },
+			{ I_Anomaly,     { { TEXT("lights"), 3 }, { TEXT("lights went out"), 7 }, { TEXT("went dark"), 6 }, { TEXT("blackout"), 6 }, { TEXT("power cut"), 6 }, { TEXT("power went"), 6 },
+				{ TEXT("power go out"), 7 }, { TEXT("power is out"), 6 }, { TEXT("power out"), 5 }, { TEXT("lost power"), 5 }, { TEXT("flicker"), 5 }, { TEXT("flickering"), 5 }, { TEXT("flickered"), 5 },
+				{ TEXT("moved"), 3 }, { TEXT("who moved"), 6 }, { TEXT("someone moved"), 6 }, { TEXT("not where i left"), 7 }, { TEXT("where i left"), 5 }, { TEXT("was that you"), 6 },
+				{ TEXT("did you do that"), 6 }, { TEXT("what was that"), 5 }, { TEXT("knocking in the wall"), 7 }, { TEXT("in the wall"), 4 }, { TEXT("footsteps upstairs"), 7 },
+				{ TEXT("footsteps above"), 7 }, { TEXT("someone upstairs"), 7 }, { TEXT("hatch jammed"), 4 }, { TEXT("footsteps"), 4 }, { TEXT("knocking"), 4 },
+				{ TEXT("scraping"), 4 }, { TEXT("who closed"), 6 }, { TEXT("closed my"), 5 }, { TEXT("shut my"), 5 }, { TEXT("locker"), 2 }, { TEXT("jammed"), 4 } } },
 			{ I_Weather,     { { TEXT("weather"), 3 }, { TEXT("outside"), 2 }, { TEXT("temperature"), 3 }, { TEXT("storm"), 2 }, { TEXT("dust"), 2 }, { TEXT("sky"), 1 }, { TEXT("sun"), 1 }, { TEXT("forecast"), 3 } } },
 			{ I_Rover,       { { TEXT("rover"), 3 }, { TEXT("mule"), 3 }, { TEXT("rv 1"), 3 }, { TEXT("vehicle"), 2 }, { TEXT("drive"), 2 }, { TEXT("tank"), 1 }, { TEXT("truck"), 1 }, { TEXT("battery"), 1 } } },
 			{ I_Oxygen,      { { TEXT("oxygen"), 3 }, { TEXT("air"), 2 }, { TEXT("breathe"), 2 }, { TEXT("breathing"), 2 }, { TEXT("~suffocat"), 3 }, { TEXT("pressure"), 1 } } },
@@ -727,6 +742,18 @@ FString FAriaDialogueCore::Route(const FString& T, const FString& Raw, const FAr
 	// Feelings ("i am scared", "i feel sick", or just "scared" after A.R.I.A. asked how he is).
 	const bool bSelfStatement = AdHasAny(T, { TEXT("i am"), TEXT("i feel"), TEXT("feeling"), TEXT("i was"), TEXT("i get"), TEXT("makes me") });
 	const FString Feeling = AdDetectFeeling(T);
+
+	// Situations she can see that beat a general topic: the squeeze named outright (or fear while it shows on his
+	// vitals in a tight space), and "how do I get out" asked from inside a wreck.
+	const bool bTight = AdHasAny(T, { TEXT("~claustro"), TEXT("walls closing"), TEXT("closing in"), TEXT("too tight"), TEXT("tight space"), TEXT("cramped"), TEXT("feel trapped") })
+		|| (C.Claustrophobia > 0.3f && Feeling == TEXT("fear"));
+	const bool bWreckWayOut = C.bInWreck && AdHasAny(T, { TEXT("way out"), TEXT("exit"), TEXT("get out"), TEXT("escape"), TEXT("which way"), TEXT("where do i go") });
+	if (bTight || bWreckWayOut)
+	{
+		LastIntent = bTight ? I_Tight : I_Wreck;
+		MoreIndex = 0;
+		return AnswerIntent(LastIntent, T, Raw, C);
+	}
 	// A bare "ok" / "fine" is an acknowledgement, not a mood report (unless A.R.I.A. just asked how he is).
 	const bool bJustAck = Feeling == TEXT("good") && !bSelfStatement
 		&& !AdHasAny(T, { TEXT("good"), TEXT("great"), TEXT("happy"), TEXT("better"), TEXT("awesome"), TEXT("not bad"), TEXT("well") });
@@ -854,6 +881,14 @@ FString FAriaDialogueCore::AnswerFollowUp(const FString& T, const FAriaDialogueC
 		case I_History: return NextHistory();
 		case I_Flirt:
 		case I_Love: return AnswerFlirt(T, C);
+		// Wreck briefings run on in order (the three wrecks, then the prep), radiation and tight-space advice rotate.
+		case I_Wreck:
+			return !C.bInWreck ? AnswerIntent(I_Wreck, TEXT(" wrecks "), TEXT("wrecks"), C) : PickInOrder(TEXT("wreck_in"), {
+				TEXT("When it comes loose, she reacts. Power surges, the core spikes, and the way you came in comes down behind you. There's always a second way out: a crawl trunk to a rupture in the hull, with an orange mast outside. I checked every layout."),
+				TEXT("In 1985 two cosmonauts docked by hand with Salyut 7 after it went dead in orbit. Frozen, dark, no power. They brought it back by torchlight. You're doing the same job. Slowly, one compartment at a time."),
+			});
+		case I_Radiation:
+		case I_Tight: return AnswerIntent(LastIntent, TEXT(" "), TEXT(""), C);
 		default: break;
 		}
 		if (Facts)
@@ -1307,9 +1342,21 @@ FString FAriaDialogueCore::AnswerIntent(int32 Intent, const FString& T, const FS
 		{
 			return TEXT("I can't reach the rover's telemetry right now.");
 		}
-		return FString::Printf(TEXT("The rover's at %.0f percent battery, %s, with %d sample%s on board. Suit on, then E to climb in."), C.RoverBattery * 100.0f,
-			C.bRoverDocked ? TEXT("charging at the bay") : TEXT("out on the surface"), C.RoverSamples, C.RoverSamples == 1 ? TEXT("") : TEXT("s"))
+	{
+		FString Upkeep;
+		if (C.RoverReadiness < 0.7f && !C.RoverWorstSystem.IsEmpty())
+		{
+			Upkeep = FString::Printf(TEXT(" Readiness is down to %.0f percent, worst is the %s at %.0f. Park her on the bay and work the service terminal before anything long, especially a wreck run."),
+				C.RoverReadiness * 100.0f, *C.RoverWorstSystem, C.RoverWorstCondition * 100.0f);
+		}
+		else
+		{
+			Upkeep = FString::Printf(TEXT(" Readiness %.0f percent."), C.RoverReadiness * 100.0f);
+		}
+		return FString::Printf(TEXT("The rover's at %.0f percent battery, %s, with %d sample%s on board.%s Suit on, then E to climb in."), C.RoverBattery * 100.0f,
+			C.bRoverDocked ? TEXT("charging at the bay") : TEXT("out on the surface"), C.RoverSamples, C.RoverSamples == 1 ? TEXT("") : TEXT("s"), *Upkeep)
 			+ Quip(C, { TEXT("Please bring it back with the same number of tracks."), TEXT("It drives like a filing cabinet. A very reliable filing cabinet.") });
+	}
 
 	case I_Oxygen:
 		if (C.bSuitOn)
@@ -1608,6 +1655,216 @@ FString FAriaDialogueCore::AnswerIntent(int32 Intent, const FString& T, const FS
 			: FString(TEXT("Everything up there is working right now."));
 		return FString::Printf(TEXT("The roof catwalk is through the hatch in my core room, suit only. Weather mast, relay panel, solar tracker and the antenna mast live up there. %s%s"),
 			*State, C.bSuitOn ? TEXT("") : TEXT(" And you'd need your suit on, sweetheart."));
+	}
+
+	case I_Wreck:
+	{
+		// A wreck asked about by name gets its briefing, inside or out ("what is the kestrel", "what's on the tethys").
+		static const TCHAR* Kestrel = TEXT("KESTREL. Directorate surveillance platform SV-7. Officially it burned up two years ago. Unofficially it came down out there with a cipher core still in it, and I think that core is what's been forging Earth's orders. The deep end of her is hot.");
+		static const TCHAR* Meridian = TEXT("MERIDIAN. Ares-Three's supply ship. She came down on landing and they told us nobody was aboard. The engine room's reactor is cracked, and the crew deck... you'll see. We need her waveguide and her cryo-pump.");
+		static const TCHAR* Tethys = TEXT("TETHYS. An orbital tanker that broke in two on the way down. There's a medical cache in her infirmary, and an isotope tank in the gallery that's been leaking ever since. Get the cache, stay out of the tank room.");
+		if (AdHasW(T, TEXT("kestrel")) || AdHasW(T, TEXT("sv 7")) || AdHasW(T, TEXT("cipher core")))
+		{
+			return Kestrel;
+		}
+		if (AdHasW(T, TEXT("meridian")) || AdHasW(T, TEXT("waveguide")))
+		{
+			return Meridian;
+		}
+		if (AdHasW(T, TEXT("tethys")) || AdHasW(T, TEXT("medical cache")))
+		{
+			return Tethys;
+		}
+		if (C.bInWreck)
+		{
+			// Inside: where you are, what is left to do, how hot it is, and the way out.
+			FString Section = C.WreckSection.ToLower().Replace(TEXT(" / "), TEXT(" and "));
+			Section.RemoveFromStart(TEXT("the "));
+			const FString Where = Section.IsEmpty() ? C.WreckName : FString::Printf(TEXT("the %s of the %s"), *Section, *C.WreckName);
+			const FString Hot = C.DoseRate >= 3.0f ? FString::Printf(TEXT(" You're taking %.1f millisieverts an hour in here, so keep a wall between you and the hot end."), C.DoseRate)
+				: C.DoseRate >= 0.5f ? TEXT(" The counter's up, not dangerous yet. Don't linger.") : FString();
+			if (C.bWreckObjectiveTaken)
+			{
+				return FString::Printf(TEXT("You're in %s, and you've got what we came for. Don't go back the way you came, it's down. The second way out is close: a crawl trunk or a break in the hull. Crouch, keep low, follow the air.%s"),
+					*Where, *Hot);
+			}
+			const FString Goal = C.WreckObjectiveDistM >= 0.0f && C.WreckObjectiveDistM < 6.0f
+				? TEXT("What we came for is right in front of you. Hold E on it to work it free, and get ready: she'll react the moment it comes loose.")
+				: C.WreckObjectiveDistM >= 0.0f && C.WreckObjectiveDistM < 25.0f
+				? FString::Printf(TEXT("What we came for is close, about %.0f metres. Hold E on it to work it free, and expect her to react when you do."), C.WreckObjectiveDistM)
+				: FString(TEXT("What we came for is deeper in, past the crawl trunks. Hold E on it to work it free, and expect her to react when you do."));
+			return FString::Printf(TEXT("You're in %s. %s%s"), *Where, *Goal, *Hot)
+				+ Quip(C, { TEXT("Keep talking to me in there."), TEXT("And watch the deck. Nothing in a wreck is level.") });
+		}
+		return PickInOrder(TEXT("wreck"), {
+			TEXT("Three wrecks out there that I know of. KESTREL, MERIDIAN and TETHYS. Each one is dark, bent, and hot in the middle. Each one has something we need."),
+			Kestrel, Meridian, Tethys,
+			FString::Printf(TEXT("Before a wreck run: rover readiness above seventy percent, a full suit, a dosimeter, and an amifostine shot if we have one. Readiness right now is %.0f percent."), C.RoverReadiness * 100.0f),
+			TEXT("When you take what you came for, the wreck reacts. Power surges, the core spikes, and the way you came in comes down. There's always a second way out. Always. I checked every layout."),
+			TEXT("In 1985 two cosmonauts docked by hand with Salyut 7 after it went dead in orbit. Frozen, dark, no power. They brought it back by torchlight. A wreck is the same job, just without the happy ending for the ship."),
+		});
+	}
+
+	case I_Radiation:
+	{
+		const FString Level = C.DoseRate >= 10.0f ? TEXT("severe") : C.DoseRate >= 3.0f ? TEXT("high") : C.DoseRate >= 0.5f ? TEXT("elevated") : TEXT("background");
+		FString Out = FString::Printf(TEXT("Right now you're taking %.2f millisieverts an hour. That's %s. Your total so far is %.0f millisieverts."), C.DoseRate, *Level, C.DoseMsv);
+		if (C.bSuitOn && C.SuitShield < 0.98f)
+		{
+			Out += FString::Printf(TEXT(" Suit shield's at %.0f percent%s"), C.SuitShield * 100.0f,
+				C.SuitShield < 0.5f ? TEXT(", and it's saturating. The EVA rack resets it.") : TEXT("."));
+		}
+		if (C.DoseRate >= 3.0f)
+		{
+			Out += TEXT(" Get a bulkhead between you and the source. Every wall counts, and time counts double.");
+		}
+		else if (C.DoseRate < 0.5f)
+		{
+			Out += Pick(TEXT("rad_background"), {
+				TEXT(" Mars gives everyone about two thirds of a millisievert a day for free. The wrecks are where it gets interesting."),
+				TEXT(" On Apollo 11, Buzz Aldrin saw flashes of light with his eyes shut. Cosmic rays going through his eyes. The crews after him saw them too. Your flashes are the same thing, plus the infection."),
+				TEXT(" Amifostine before a long run roughly halves the damage for hours. Keep one for the wrecks."),
+			});
+		}
+		return Out;
+	}
+
+	case I_Tight:
+		if (C.Claustrophobia > 0.3f)
+		{
+			return Pick(TEXT("tight_now"), {
+				TEXT("Okay. Stop moving for a second. Breathe in for four, out for six. The walls aren't moving, it only feels that way. I can see your heart rate, and it's already coming down."),
+				TEXT("Hey, hey. Stand still. Slow breath in, slower breath out. You fit, you got in, so you'll get out. One more breath, then the next metre."),
+				TEXT("Leonov got stuck in an airlock in 1965, suit swollen, nobody to help. He let air out of his own suit, slowly, until he fit. Slow worked for him. Slow works for you. Breathe."),
+			});
+		}
+		return Pick(TEXT("tight"), {
+			TEXT("Tight spaces wind everyone up. When it gets loud in your head, stop where you are and breathe slowly for a few seconds. It really does help, I watch it happen on your vitals."),
+			TEXT("Ducts, crawl trunks, the rover cab. Your body thinks small means trapped. It doesn't. Crouch, go slow, and stop to breathe when you need to. There's always a way through."),
+		});
+
+	case I_Anomaly:
+	{
+		// Answer the thing that was asked about: the lights, the noise, the thing that moved, the hatch... and only
+		// fall back to "the last thing that happened" for a bare "was that you?".
+		using EK = FAriaDisturbanceMemo::EKind;
+		const bool bAskLights = AdHasAny(T, { TEXT("lights"), TEXT("light"), TEXT("dark"), TEXT("blackout"), TEXT("power"), TEXT("~flicker"), TEXT("went out") });
+		const bool bAskSound = AdHasAny(T, { TEXT("footsteps"), TEXT("footstep"), TEXT("~knock"), TEXT("~scrap"), TEXT("noise"), TEXT("sound"), TEXT("heard"), TEXT("hear"),
+			TEXT("upstairs"), TEXT("above"), TEXT("in the wall"), TEXT("banging") });
+		const bool bAskMoved = AdHasAny(T, { TEXT("moved"), TEXT("move"), TEXT("where i left"), TEXT("my stuff"), TEXT("missing"), TEXT("closed"), TEXT("shut"), TEXT("locker"), TEXT("crate") });
+		const bool bAskHatch = AdHasAny(T, { TEXT("hatch"), TEXT("jammed"), TEXT("jam"), TEXT("stuck"), TEXT("vent") });
+		const bool bAccuse = AdHasAny(T, { TEXT("was that you"), TEXT("did you do"), TEXT("you did"), TEXT("your fault"), TEXT("you doing"), TEXT("stop it") });
+		const bool bSpecific = bAskLights || bAskSound || bAskMoved || bAskHatch;
+		// "went dark" is a reroute, "flickered" is a stutter; plain "the lights" could be either.
+		const bool bAskDark = AdHasAny(T, { TEXT("dark"), TEXT("blackout"), TEXT("power"), TEXT("went out"), TEXT("lights out") });
+		const bool bAskFlicker = AdHasAny(T, { TEXT("~flicker"), TEXT("~stutter"), TEXT("blink"), TEXT("blinking") });
+		const FAriaDisturbanceMemo* M = nullptr;
+		for (const FAriaDisturbanceMemo& D : C.Disturbances)
+		{
+			const bool bLightKind = (D.Kind == EK::Reroute && !(bAskFlicker && !bAskDark)) || (D.Kind == EK::Stutter && !(bAskDark && !bAskFlicker));
+			const bool bFits = !bSpecific
+				|| (bAskLights && bLightKind)
+				|| (bAskSound && D.Kind == EK::Sounds)
+				|| (bAskMoved && D.Kind == EK::Shift)
+				|| (bAskHatch && D.Kind == EK::Jam);
+			if (bFits)
+			{
+				M = &D;
+				break;
+			}
+		}
+		if (!M)
+		{
+			// Nothing on her side matches. For the lights and the hatches she can say so plainly; anything heard or
+			// seen with nothing on her sensors is the other kind of thing.
+			if (bAskLights && !bAskSound)
+			{
+				return Pick(TEXT("anom_nolights"), {
+					TEXT("Every room on my board reads full power. If the lights went for you and not for me... that's the infection talking, or it's something I can't see. Keep moving."),
+					TEXT("Nothing on the grid. No trips, no sags. I believe you saw it. I just didn't."),
+				});
+			}
+			if (bAskHatch && !bAskSound)
+			{
+				return TEXT("No hatch faults on my board right now. If one won't budge, hold E on its panel for the manual release. That always works.");
+			}
+			if (bAskMoved && !bAskSound)
+			{
+				return TEXT("I don't track every canister. Nothing's logged as moved. But you're the only one here, and I don't have hands, so... check where you were last?");
+			}
+			return AnswerIntent(I_Creature, T, Raw, C);
+		}
+		auto CapFirst = [](FString S) { if (S.Len() > 0) { S[0] = FChar::ToUpper(S[0]); } return S; };
+		const FString Room = M->Room.IsEmpty() ? FString(TEXT("that room")) : M->Room;
+		const FString When = M->Ago < 45.0f ? TEXT("just now") : M->Ago < 150.0f ? TEXT("a minute ago") : TEXT("a few minutes ago");
+		FString Out;
+		switch (M->Kind)
+		{
+		case EK::Reroute:
+			Out = M->bUnexplained
+				? (bAccuse
+					? FString::Printf(TEXT("No. And I'd tell you if it was. %s dropped off the grid on its own %s. No fault, no load, just gone."), *CapFirst(Room), *When)
+					: Pick(TEXT("anom_reroute_x"), {
+						FString::Printf(TEXT("Not me. The grid log shows the breaker for %s tripping, then nothing. No fault, no load. I don't like it either. It comes back by itself."), *Room),
+						FString::Printf(TEXT("I didn't touch it. Something tripped %s from inside the room. My board still says the lights are on."), *Room),
+					}))
+				: bAccuse
+				? FString::Printf(TEXT("Guilty. I shed %s %s. The scrubbers needed the power more than the lights did. It comes back on its own."), *Room, *When)
+				: Pick(TEXT("anom_reroute"), {
+					FString::Printf(TEXT("That was me, sorry. I shed %s to keep the scrubbers fed. It comes back on its own in a minute or two."), *Room),
+					FString::Printf(TEXT("Load balancing. The scrubbers win every argument about power. %s gets its lights back shortly."), *CapFirst(Room)),
+				});
+			break;
+		case EK::Stutter:
+			Out = Pick(TEXT("anom_stutter"), {
+				FString::Printf(TEXT("My logs say the lights in %s held steady the whole time. If they flickered for you... I believe you. I just can't see it."), *Room),
+				FString::Printf(TEXT("%s? Steady current, no dips, nothing on the bus. Whatever you saw, the wiring didn't do it."), *CapFirst(Room)),
+			});
+			break;
+		case EK::Sounds:
+		{
+			// Answer what they say they heard; what the director actually played only decides it when they don't say.
+			const bool bSaidSteps = AdHasAny(T, { TEXT("footsteps"), TEXT("footstep"), TEXT("upstairs"), TEXT("above"), TEXT("walking") });
+			const bool bSaidScrape = AdHasAny(T, { TEXT("~scrap"), TEXT("bulkhead"), TEXT("scratching") });
+			const bool bSaidKnock = AdHasAny(T, { TEXT("~knock"), TEXT("in the wall"), TEXT("banging"), TEXT("tapping") });
+			const bool bSteps = bSaidSteps || (!bSaidScrape && !bSaidKnock && M->Detail.Contains(TEXT("footsteps")));
+			const bool bScrape = !bSteps && (bSaidScrape || (!bSaidKnock && M->Detail.Contains(TEXT("scraping"))));
+			if (bSteps)
+			{
+				Out = Pick(TEXT("anom_steps"), {
+					FString::Printf(TEXT("There's nobody upstairs. The deck above %s is empty, the floor sensors read nothing. I know what you heard. I heard nothing."), *Room),
+					TEXT("Footsteps? The upper deck is empty. Pressure steady, no motion. It's the hull cooling, or it's in your head. I'd rather it was the hull."),
+				});
+			}
+			else if (bScrape)
+			{
+				Out = FString::Printf(TEXT("Behind that bulkhead in %s there's insulation and a cable tray. Nothing that can move. I checked twice."), *Room);
+			}
+			else
+			{
+				Out = Pick(TEXT("anom_knock"), {
+					FString::Printf(TEXT("No pressure change, no thermal spike, no motion. My sensors say nothing touched that wall in %s. That doesn't mean you didn't hear it."), *Room),
+					TEXT("Hulls knock when they cool. Not in a rhythm, though. I'm logging it."),
+				});
+			}
+			if (bAccuse)
+			{
+				Out = TEXT("Not me. I don't have anything that knocks. ") + Out;
+			}
+			break;
+		}
+		case EK::Shift:
+			Out = M->Detail.Contains(TEXT("locker")) || M->Detail.Contains(TEXT("cabinet")) || M->Detail.Contains(TEXT("rack"))
+				? FString::Printf(TEXT("The %s in %s? You left it hanging open. I watched you. It's shut now, and the door log says nobody touched it."), *M->Detail, *Room)
+				: FString::Printf(TEXT("The %s? It's still in %s, just not where you left it. I don't have hands, and you're the only one here. So you moved it and forgot. Right?"), *M->Detail, *Room);
+			break;
+		case EK::Jam:
+			Out = bAccuse
+				? FString::Printf(TEXT("Not me. The actuator in %s logged a load on the hatch, then seized. Like something was leaning on it. Hold E on the panel to free it."), *Room)
+				: FString::Printf(TEXT("The vent hatch in %s seized. Actuator fault. Hold E on the panel for the manual release, or take the long way round."), *Room);
+			break;
+		}
+		return Out;
 	}
 
 	case I_Love:

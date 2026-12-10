@@ -11,6 +11,7 @@ class UStaticMeshComponent;
 class UPointLightComponent;
 class UMaterialInterface;
 class UTextRenderComponent;
+class UMaterialInstanceDynamic;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnHullPunctured, AMarsBaseModule*, Module, FVector, ImpactPoint, float, NewHullIntegrity);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnModuleEvent, AMarsBaseModule*, Module);
@@ -104,6 +105,12 @@ public:
 	bool IsBreached() const { return bCatastrophicBreach; }
 	/** Make the ceiling light stutter for a while (scripted scares). */
 	void ForceFlicker(float Seconds) { ForcedFlickerTime = FMath::Max(ForcedFlickerTime, Seconds); }
+
+	/** The grid sheds this room: it stutters, then drops to dim amber emergency lighting for Seconds (UMarsDirector). */
+	void SetBlackout(float Seconds) { BlackoutTime = FMath::Max(BlackoutTime, Seconds); ForcedFlickerTime = FMath::Max(ForcedFlickerTime, 1.4f); }
+	bool IsBlackedOut() const { return BlackoutTime > 0.0f || BlackoutBlend > 0.05f; }
+	/** 0..1 how far the room has faded to emergency lighting (the player camera darkens with it). */
+	float GetBlackoutBlend() const { return BlackoutBlend; }
 
 	UFUNCTION(BlueprintPure, Category = "Mars Module|State")
 	bool IsPointInside(const FVector& WorldLocation, float MarginCm = 0.0f) const;
@@ -527,4 +534,15 @@ protected:
 	bool bPressureCriticalLatched = false;
 	float LightFlickerTimer = 0.0f;
 	float ForcedFlickerTime = 0.0f;
+
+	/** Grid shed (UMarsDirector): seconds left on emergency lighting, and the 0..1 fade towards it. */
+	float BlackoutTime = 0.0f;
+	float BlackoutBlend = 0.0f;
+	/** The ceiling-light fixtures standing in this room (their glowing diffusers dim with the light). */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> FixtureMIDs;
+	TArray<FLinearColor> FixtureGlow;
+	bool bFixturesFound = false;
+	float FixtureScale = 1.0f;
+	void SetFixtureGlow(float Scale);
 };

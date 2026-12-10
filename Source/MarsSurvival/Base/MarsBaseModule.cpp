@@ -12,6 +12,9 @@
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Pawn.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "EngineUtils.h"
+#include "Props/MarsPropBuilder.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -680,9 +683,80 @@ void AMarsBaseModule::UpdateLighting(float DeltaTime)
 		}
 	}
 
+	// Grid shed (UMarsDirector): the stutter first, then a slow fade to dim amber emergency light; it stutters back on.
+	if (BlackoutTime > 0.0f)
+	{
+		BlackoutTime -= DeltaTime;
+		if (BlackoutTime <= 0.0f)
+		{
+			BlackoutTime = 0.0f;
+			ForcedFlickerTime = FMath::Max(ForcedFlickerTime, 0.9f);
+		}
+	}
+	const float BlackoutTarget = BlackoutTime > 0.0f && ForcedFlickerTime <= 0.0f ? 1.0f : 0.0f;
+	BlackoutBlend = FMath::FInterpConstantTo(BlackoutBlend, BlackoutTarget, DeltaTime, BlackoutTarget > BlackoutBlend ? 1.5f : 0.6f);
+	Intensity *= FMath::Lerp(1.0f, 0.06f, BlackoutBlend);
+
+	// Dust storm: the grid sags with the gusts (dust on the panels, heaters pulling) - a slow, barely-there breathing
+	// of the light, never a flicker. Each module is a little out of step with the next.
+	if (LightEnv)
+	{
+		const float Storm = LightEnv->GetStormIntensity();
+		if (Storm > 0.05f)
+		{
+			const float T = GetWorld()->GetTimeSeconds() + GetActorLocation().X * 0.0007f;
+			Intensity *= 1.0f - 0.09f * Storm * (0.5f + 0.5f * FMath::Sin(T * 0.71f) * FMath::Sin(T * 0.23f + 1.3f));
+		}
+	}
+
 	const bool bEmergency = bCatastrophicBreach || bPressureCriticalLatched;
-	CeilingLight->SetLightColor(bEmergency ? FLinearColor(1.0f, 0.08f, 0.05f) : FMath::Lerp(FLinearColor(1.0f, 0.93f, 0.82f), SectorColor, 0.45f));
+	FLinearColor LightColor = bEmergency ? FLinearColor(1.0f, 0.08f, 0.05f) : FMath::Lerp(FLinearColor(1.0f, 0.93f, 0.82f), SectorColor, 0.45f);
+	if (!bEmergency && BlackoutBlend > 0.0f)
+	{
+		LightColor = FMath::Lerp(LightColor, FLinearColor(1.0f, 0.32f, 0.08f), BlackoutBlend);
+	}
+	CeilingLight->SetLightColor(LightColor);
 	CeilingLight->SetIntensity(bEmergency ? Intensity * 0.6f : Intensity);
+	if (BlackoutBlend > 0.0f || FixtureScale < 1.0f)
+	{
+		SetFixtureGlow(FMath::Lerp(1.0f, 0.04f, BlackoutBlend));
+	}
+}
+
+void AMarsBaseModule::SetFixtureGlow(float Scale)
+{
+	if (!bFixturesFound)
+	{
+		// Fixtures are separate prop actors (the generator does not attach them): find the ones on this ceiling once.
+		bFixturesFound = true;
+		for (TActorIterator<AMarsPropBuilder> It(GetWorld()); It; ++It)
+		{
+			if (It->Kind != EMarsPropKind::CeilingLight || !IsPointInside(It->GetActorLocation() - FVector(0.0f, 0.0f, 30.0f), 10.0f))
+			{
+				continue;
+			}
+			TArray<UStaticMeshComponent*> Parts;
+			It->GetComponents<UStaticMeshComponent>(Parts);
+			for (UStaticMeshComponent* Part : Parts)
+			{
+				UMaterialInstanceDynamic* MID = Part ? Cast<UMaterialInstanceDynamic>(Part->GetMaterial(0)) : nullptr;
+				const FLinearColor Glow = MID ? MID->K2_GetVectorParameterValue(TEXT("EmissiveColor")) : FLinearColor::Black;
+				if (MID && Glow.GetMax() > 0.5f)
+				{
+					FixtureMIDs.Add(MID);
+					FixtureGlow.Add(Glow);
+				}
+			}
+		}
+	}
+	FixtureScale = Scale >= 0.999f ? 1.0f : Scale;
+	for (int32 i = 0; i < FixtureMIDs.Num(); ++i)
+	{
+		if (FixtureMIDs[i])
+		{
+			FixtureMIDs[i]->SetVectorParameterValue(TEXT("EmissiveColor"), FixtureGlow[i] * FixtureScale);
+		}
+	}
 }
 
 // ----------------------------------------------------------------------------

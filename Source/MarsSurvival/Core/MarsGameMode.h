@@ -145,6 +145,18 @@ private:
 	bool IsPanelOpen() const;
 	void RestoreGameInput();
 
+	/**
+	 * Anti-softlock guard for the screens that do not pause the world (station minigames, CCTV, A.R.I.A. terminal,
+	 * rec console): a storm warning, a radiation spike or a phantom closing in while one is open closes it cleanly
+	 * (minigames count as cancelled and can be retried) and hands control back, so the player is never trapped in a
+	 * UI while something happens to them.
+	 */
+	void UpdateInterruptGuard();
+	void InterruptPanels(const FString& Reason);
+	bool bGuardArmed = false;
+	bool bGuardStorm = false;
+	float GuardDose = 0.0f;
+
 	bool bEpilogueShown = false;
 
 	void CloseInventory();

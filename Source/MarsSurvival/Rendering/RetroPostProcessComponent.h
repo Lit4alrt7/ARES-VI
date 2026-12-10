@@ -72,4 +72,6 @@ private:
 	float FlashValue = 0.0f;
 	FVector2D FlashPosition = FVector2D(0.15f, 0.5f);
 	float SmoothedHallucination = 0.0f;
+	/** Exposure offset (EV) for blacked-out rooms and claustrophobic dread, eased in and out. */
+	float ExposureOffset = 0.0f;
 };

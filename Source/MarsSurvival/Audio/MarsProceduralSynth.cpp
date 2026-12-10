@@ -127,6 +127,8 @@ void UMarsProceduralSynth::Trigger(EMarsSynthEvent Event, float Gain, float Pan,
 	case EMarsSynthEvent::PhantomScrape:
 	case EMarsSynthEvent::WetClicks:          Spread = 0.08f; GainSpread = 0.15f; break;
 	case EMarsSynthEvent::DrillGrind:         Spread = 0.06f; GainSpread = 0.1f; break;
+	case EMarsSynthEvent::LandingThud:        Spread = 0.06f; GainSpread = 0.12f; break;
+	case EMarsSynthEvent::SwitchClick:        Spread = 0.04f; GainSpread = 0.1f; break;
 	default: break;
 	}
 	const float Rate = 1.0f + FMath::FRandRange(-Spread, Spread);
@@ -161,7 +163,10 @@ void UMarsProceduralSynth::Trigger(EMarsSynthEvent Event, float Gain, float Pan,
 		case EMarsSynthEvent::PhantomRadioVoice:  V.Duration = 3.0f; break;
 		case EMarsSynthEvent::CherenkovZap:       V.Duration = 0.14f; break;
 		case EMarsSynthEvent::UIBeep:             V.Duration = 0.09f; break;
-		case EMarsSynthEvent::Footstep:           V.Duration = 0.24f; break;
+		case EMarsSynthEvent::Footstep:           V.Duration = Param > 1.5f ? 0.5f : 0.24f; break;   // metal rings on
+		case EMarsSynthEvent::LandingThud:        V.Duration = 0.65f; break;
+		case EMarsSynthEvent::SwitchClick:        V.Duration = 0.22f; break;
+		case EMarsSynthEvent::PaperRustle:        V.Duration = 0.6f; break;
 		case EMarsSynthEvent::Ratchet:            V.Duration = 0.04f; break;
 		case EMarsSynthEvent::SealantHiss:        V.Duration = 0.4f; break;
 		case EMarsSynthEvent::LeakBurst:          V.Duration = 1.5f; break;
@@ -510,12 +515,42 @@ float UMarsProceduralSynth::RenderVoice(FVoice& V, float Dt)
 	case EMarsSynthEvent::Footstep:
 	{
 		// Heel strike, then the toe rolls down 55-90 ms later. Param 0 = station deck (dull boot thump with a faint
-		// ring from the floor plate, sometimes a scuff), 1 = regolith (a soft crunch of grit). Var picks the variant.
+		// ring from the floor plate, sometimes a scuff), 1 = regolith (a soft crunch of grit), 2 = maintenance duct
+		// (thin sheet metal over a hollow box: a boomy bong), 3 = open grating (stair treads, catwalk, ladder rungs:
+		// a bright inharmonic clang and the bars chattering), 4 = wreck hull plate (low dented clank under dust).
+		// Var picks the variant.
 		const float N = NoiseFrom(V.Seed);
 		const float ToeT = T - (0.055f + 0.035f * V.Var);
 		const float Heel = FMath::Exp(-T * 38.0f);
 		const float Toe = ToeT > 0.0f ? FMath::Exp(-ToeT * 55.0f) * (0.4f + 0.3f * V.Var) : 0.0f;
-		if (V.Param < 0.5f)
+		if (V.Param > 3.5f)
+		{
+			V.Phase += TwoPi * (96.0f + 40.0f * V.Var) * Dt;
+			V.Phase2 += TwoPi * (870.0f + 210.0f * V.Var) * Dt;
+			const float Thump = OnePole(V.Lp, N, 0.06f) * 1.3f;
+			const float Plate = FMath::Sin(V.Phase) * 0.24f * FMath::Exp(-T * 10.0f) + FMath::Sin(V.Phase2) * 0.04f * FMath::Exp(-T * 30.0f);
+			const float Dust = Svf(V.Low, V.Band, N, 1600.0f + 600.0f * V.Var, 0.5f, SR) * 0.35f;
+			Out = (Thump + Dust) * (Heel + Toe) + Plate;
+		}
+		else if (V.Param > 2.5f)
+		{
+			V.Phase += TwoPi * (620.0f + 140.0f * V.Var) * Dt;
+			V.Phase2 += TwoPi * (1710.0f + 260.0f * V.Var) * Dt;
+			const float Thump = OnePole(V.Lp, N, 0.07f) * 1.1f;
+			const float Clang = FMath::Sin(V.Phase) * 0.08f + FMath::Sin(V.Phase * 2.76f) * 0.05f + FMath::Sin(V.Phase2) * 0.04f;
+			const float Bars = (N - OnePole(V.Lp2, N, 0.25f)) * (0.5f + 0.5f * FMath::Sin(T * TwoPi * 47.0f)) * FMath::Exp(-T * 26.0f) * 0.12f;
+			Out = Thump * (Heel + Toe) + Clang * (FMath::Exp(-T * 16.0f) + Toe * 0.6f) + Bars;
+		}
+		else if (V.Param > 1.5f)
+		{
+			V.Phase += TwoPi * (132.0f + 30.0f * V.Var) * Dt;
+			V.Phase2 += TwoPi * (311.0f + 60.0f * V.Var) * Dt;
+			const float Thump = OnePole(V.Lp, N, 0.05f) * 1.4f;
+			const float Boom = (FMath::Sin(V.Phase) * 0.32f + FMath::Sin(V.Phase2) * 0.12f) * (FMath::Exp(-T * 13.0f) + Toe * 0.5f);
+			const float Rattle = (N - OnePole(V.Lp2, N, 0.3f)) * FMath::Exp(-T * 40.0f) * 0.06f;
+			Out = Thump * (Heel + Toe) + Boom + Rattle;
+		}
+		else if (V.Param < 0.5f)
 		{
 			V.Phase += TwoPi * (74.0f + 28.0f * V.Var) * Dt;
 			V.Phase2 += TwoPi * (380.0f + 300.0f * V.Var) * Dt;
@@ -532,6 +567,72 @@ float UMarsProceduralSynth::RenderVoice(FVoice& V, float Dt)
 			V.Phase += TwoPi * 58.0f * Dt;
 			Out = (Grit * 0.9f + Crackle + FMath::Sin(V.Phase) * 0.14f) * (Heel + Toe);
 		}
+		break;
+	}
+	case EMarsSynthEvent::LandingThud:
+	{
+		// Both boots land ~30 ms apart, the floor answers in its own voice, then the suit's hip bearings creak as
+		// the weight settles. Param = surface as for Footstep.
+		const float N = NoiseFrom(V.Seed);
+		const float FirstBoot = FMath::Exp(-T * 18.0f);
+		const float SecondBoot = T > 0.03f ? FMath::Exp(-(T - 0.03f) * 24.0f) * 0.7f : 0.0f;
+		V.Phase += TwoPi * (52.0f + 10.0f * V.Var) * Dt;
+		const float Body = OnePole(V.Lp, N, 0.04f) * 2.0f + FMath::Sin(V.Phase) * 0.5f;
+		float Floor = 0.0f;
+		if (V.Param > 0.5f && V.Param < 1.5f)
+		{
+			Floor = Svf(V.Low, V.Band, N, 900.0f, 0.6f, SR) * 0.7f * FMath::Exp(-T * 9.0f);
+		}
+		else if (V.Param >= 1.5f)
+		{
+			V.Phase2 += TwoPi * (540.0f + 120.0f * V.Var) * Dt;
+			Floor = (FMath::Sin(V.Phase2) + 0.5f * FMath::Sin(V.Phase2 * 2.41f)) * FMath::Exp(-T * 12.0f) * 0.12f;
+		}
+		else
+		{
+			V.Phase2 += TwoPi * (230.0f + 40.0f * V.Var) * Dt;
+			Floor = FMath::Sin(V.Phase2) * FMath::Exp(-T * 9.0f) * 0.12f;
+		}
+		const float CreakT = T - 0.12f;
+		const float Creak = CreakT > 0.0f
+			? (N - OnePole(V.Lp2, N, 0.3f)) * (FMath::Frac(CreakT * 38.0f) < 0.3f ? 1.0f : 0.2f) * FMath::Exp(-CreakT * 14.0f) * 0.05f
+			: 0.0f;
+		Out = Body * (FirstBoot + SecondBoot) + Floor + Creak;
+		break;
+	}
+	case EMarsSynthEvent::SwitchClick:
+	{
+		// Panel hardware, short and crisp so it reads through the helmet: a toggle snaps with a spring ping, a heavy
+		// lever clunks then drops into its detent, a push button ticks down and back up.
+		const float N = NoiseFrom(V.Seed);
+		const float Edge = N - OnePole(V.Lp, N, 0.4f);
+		if (V.Param < 0.5f)
+		{
+			V.Phase += TwoPi * (3100.0f + 400.0f * V.Var) * Dt;
+			Out = Edge * FMath::Exp(-T * 260.0f) * 0.9f + FMath::Sin(V.Phase) * FMath::Exp(-T * 90.0f) * 0.12f;
+		}
+		else if (V.Param < 1.5f)
+		{
+			V.Phase += TwoPi * (140.0f + 30.0f * V.Var) * Dt;
+			const float Clunk = (OnePole(V.Lp2, N, 0.08f) * 1.4f + FMath::Sin(V.Phase) * 0.4f) * FMath::Exp(-T * 30.0f);
+			const float DetentT = T - 0.07f;
+			Out = Clunk + (DetentT > 0.0f ? Edge * FMath::Exp(-DetentT * 220.0f) * 0.6f : 0.0f);
+		}
+		else
+		{
+			const float UpT = T - 0.06f;
+			Out = Edge * FMath::Exp(-T * 300.0f) * 0.5f + (UpT > 0.0f ? Edge * FMath::Exp(-UpT * 300.0f) * 0.35f : 0.0f);
+		}
+		break;
+	}
+	case EMarsSynthEvent::PaperRustle:
+	{
+		// Dry, papery: a band of high noise that swells and settles, with sparse crinkles riding on it.
+		const float N = NoiseFrom(V.Seed);
+		const float Bed = Svf(V.Low, V.Band, N, 2600.0f + 1400.0f * V.Var, 0.7f, SR) * 0.5f;
+		const float Crinkle = FMath::Abs(N) > 0.93f ? N * 0.8f : 0.0f;
+		const float Shape = FMath::Sin(PI * FMath::Clamp(T / 0.55f, 0.0f, 1.0f));
+		Out = (Bed + Crinkle) * Shape * (0.6f + 0.4f * FMath::Sin(T * 37.0f + V.Var * 6.0f));
 		break;
 	}
 	}
