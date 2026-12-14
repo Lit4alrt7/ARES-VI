@@ -13,7 +13,7 @@ Where ARES-VI is, what comes next, and what has to be true before each release g
 | 3 | Base and rover | Floor 2 (Observation Deck, A.R.I.A. Core, Upper Bio-Dome, Crew Lounge), roof access, duct M-1 with two-sided vent hatches, RV-1 tracked rover, physical cargo and crating, CCTV monitor, six task screens, one-time hints | ✅ Done | v0.2.0 |
 | 4 | Wreck expeditions | KESTREL, MERIDIAN and the optional TETHYS; radiation dose and shielding; the creature in the wrecks | ✅ Done | v0.2.1 |
 | 4b | Game feel | Surface footsteps, suit weight and landings, interaction feedback, clean screen exits, layered ambience, base escalation, claustrophobia, keepsakes, mission log | ✅ Done | v0.2.1 |
-| 5 | Story update | The Caracas engineer and his family, the relays failing on Sol 2, the daughter's drawing and the wife's message, the guilt-voiced creature, bunk scenes | 🔵 In development | **v0.3.0** |
+| 5 | Story update | The Caracas engineer and his family, the relays failing on Sol 2, the daughter's drawing and the wife's message, the guilt-voiced creature, bunk scenes, flashback cutscenes | 🔵 In development | **v0.3.0** |
 | 6 | Showcase | Teaser, smooth gameplay clips, wreck screenshots (done in v0.2.1); full trailer and the published wiki | 🟡 Partly done | **v0.3.0** |
 | 7 | Playtest and polish | Full-campaign runs, pacing pass, performance pass, intro music, portable launcher scripts | ⚪ Planned | **v1.0.0** |
 
@@ -33,10 +33,12 @@ Where ARES-VI is, what comes next, and what has to be true before each release g
 - [ ] New protagonist: an American engineer dispatched from Caracas; personnel file, briefing and A.R.I.A.'s knowledge updated (`Core/MarsLore.cpp`)
 - [ ] The daughter's illness and the contract that pays for her transplant, introduced in the briefing and the crew quarters
 - [ ] Quantum relays fail on Sol 2; Earth mail stops
-- [ ] The daughter's drawing and the wife's last message as things he can find and return to in the station
+- [ ] The daughter's drawing and the wife's last message as things he can find and return to in the station (the v0.2.1 keepsake system, with new contents)
 - [ ] A.R.I.A.'s lines rewritten for the new story: warm, supportive, his guiding light
-- [ ] The creature speaks ("You left them there." "You won't make it." "It wasn't worth it."), escalating by act
-- [ ] Night visits in the bunk
+- [ ] The creature speaks ("You left them there." "You won't make it." "It wasn't worth it." "There is no forgiveness for you."), escalating by act, through the existing whisper system
+- [ ] Night scenes in the bunk (crew quarters)
+- [ ] Flashback cutscenes of the family and the choice to leave
+- [ ] Continuity: the Sol 10 Directorate file (it calls Miller a man with "no dependants"), the personnel file and the "Portland" epilogue page rewritten for a man with a family
 - [ ] Epilogue rewritten for the new ending
 - [ ] Full trailer cut from the new scenes and linked in the README's trailer slot (the v0.2.1 teaser holds the slot until then)
 - [ ] Wiki published to the Wiki tab (`Scripts/Publish-Wiki.ps1`)

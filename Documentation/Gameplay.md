@@ -20,7 +20,7 @@ This page describes the game's systems as they are implemented in `Source/MarsSu
 
 ## Story
 
-`UMarsNarrativeDirector` runs 73 objectives across 12 Sols in four acts. Every Sol ends with a sleep step, and the bunk refuses you until the day's work is done (unless fatigue is above 90 %). The rest terminal skips at most four hours at a time, with a 90 s cooldown.
+`UMarsNarrativeDirector` runs 81 objectives across 12 Sols in four acts. Every Sol ends with a sleep step, and the bunk refuses you until the day's work is done (unless fatigue is above 90 %). The rest terminal skips at most four hours at a time, with a 90 s cooldown.
 
 **Act I: Isolation (Sol 1–3)**
 - Sol 1: suit training, supply lockers, RTG check, Comm-Relay diagnostic, free time until 18:00 (exercise rig, hydroponics, rec console, mail), sleep.
@@ -30,13 +30,13 @@ This page describes the game's systems as they are implemented in `Source/MarsSu
 **Act II: Contamination (Sol 4–7)**
 - Sol 4: scan, potassium iodide, CO2 scrubbing, drill an ice core at ICE-1, lift it out of the rover's rear cargo hatch, seal it into a containment crate at the packaging unit (SEC-01), carry the crate to the Xeno Lab analyzer, sleep.
 - Sol 5: an order from "Earth Command" to stay inside, which A.R.I.A. says is forged, the Med-Bay medical database, drive to the BETA drill rig through a dust squall, its storage rack, drill a deep core, the BETA audio log, lift the core out of the cargo hatch and crate it, sleep.
-- Sol 6: carry the deep-core crate to the Xeno Lab for the assay (this characterises the agent and yields a culture vial), mix and print the anti-parasitic serum at the bioprinter (the synthesis task; uses the vial), inject it, then motion on CAM-06: check the Xenolab yourself (a forced encounter), sleep.
+- Sol 6: carry the deep-core crate to the Xeno Lab for the assay (this characterises the agent and yields a culture vial), mix and print the anti-parasitic serum at the bioprinter (the synthesis task; uses the vial), inject it, find where the forged order came from on the Observation Deck scanner (HORIZON page), drive west to the KESTREL, pull its cipher core from the transmitter bay, get out through the maintenance trunk, dock, then motion on CAM-06: check the Xenolab yourself (a forced encounter), sleep.
 - Sol 7: O2 refill, the abandoned ARES-III outpost, its stores and Commander Vasquez's audio log, the deep crater (1–1.6 km out), drill it, Dr. Osei's audio log, dock, sleep.
 
 **Act III: Collapse (Sol 8–11)**
 - Sol 8: solar storm. Raise the EM shield, shelter in the Med-Bay, seal the hull breach the storm left, scan, inject methylene blue, sleep.
 - Sol 9: the CCTV bank, walk the ring to junction J-2 (a forced encounter), start decrypting the Directorate traffic from R-3's black box, then the **RTG choice** at the grid terminal: UPLINK (decrypt tonight, heaters and scrubbers slow down) or LIFE SUPPORT (decryption takes longer), sleep.
-- Sol 10: read the decrypted file, salvage the crashed LANDER for transceiver parts, take them out of the cargo hatch, eat or drink, sleep.
+- Sol 10: read the decrypted file, salvage the crashed LANDER for transceiver parts, drive south to the MERIDIAN for the waveguide and cryo-pump the lander couldn't give you, get out through the coolant trunk, take the salvage out of the cargo hatch, eat or drink, sleep.
 - Sol 11: install the quantum transistors (Storage cargo rack A, the R-3 black box, the BETA core storage), rewire the transceiver (the wiring task), sleep. The creature always comes on this night.
 
 **Act IV: Climax (Sol 12)**

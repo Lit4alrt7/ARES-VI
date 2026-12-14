@@ -41,7 +41,10 @@ No. A local dialogue core answers by default, entirely on your PC. An optional o
 Twelve Sols, designed for about eight hours, followed by free roam.
 
 ### Is the Caracas story in the game?
-Not yet. It's the next story update; see [Lore & Story](01-Lore-and-Story.md). The current build tells the earlier version with Dr. David Miller.
+Not yet. It's the v0.3.0 story update; see [Lore & Story](01-Lore-and-Story.md). The current build tells the earlier version with Dr. David Miller. The keepsakes, the whispers and the creature's hunts in the wrecks that the update builds on are already in.
+
+### Where can I see it before downloading?
+The 37-second teaser is attached to every release from v0.2.1: [ARES-VI-Teaser.mp4](https://github.com/Lit4alrt7/ARES-VI/releases/latest/download/ARES-VI-Teaser.mp4). Depending on your browser it plays in a tab or downloads; any video player opens it. The [README](https://github.com/Lit4alrt7/ARES-VI#watch-it-move) has GIFs and clips from the same build.
 
 ## Known issues
 

@@ -2,7 +2,7 @@
 
 ![The Ares-IV outpost](https://raw.githubusercontent.com/Lit4alrt7/ARES-VI/main/Documentation/media/rover-bay.jpg)
 
-> **Status.** The family story on this page belongs to the next story update (**in development**). The current build (v0.2.1) still tells the earlier version, with Dr. David Miller as the crew member; it's summarised at the end under [In the current build](#in-the-current-build). The world, the station, A.R.I.A., the twelve Sols and the creature are the same in both.
+> **Status.** The family story on this page belongs to the next story update (**in development**). The current build (v0.2.1) still tells the earlier version of the story, with a different past for its crew member, Dr. David Miller; it's summarised at the end under [In the current build](#in-the-current-build). The world, the station, A.R.I.A., the twelve Sols and the creature are the same in both.
 
 ---
 
@@ -46,19 +46,33 @@ When the station is failing, A.R.I.A. tells him what to fix first. When the sile
 
 Something lives in the station with him. It crawls out of ceiling vents, waits at the far end of the maintenance shaft, stands on CCTV feeds that A.R.I.A. reports as empty, and stands in the road ahead of the rover until he gets close.
 
-In the update, the creature is what his fear, guilt and doubt look like when they stand up. It knows exactly what to say:
+In the update, the creature is what his fear, guilt and doubt look like when they stand up. It knows exactly what to say, and it gets crueller as the Sols go on:
 
 > *"You left them there."*
 >
 > *"You won't make it."*
 >
 > *"It wasn't worth it."*
+>
+> ***"There is no forgiveness for you."***
 
-It escalates across the twelve Sols. Early on it's a sound behind a bulkhead. Later it comes to him at night in his bunk in the crew quarters. And it follows him into the wrecks.
+It escalates mission by mission across the twelve Sols. Early on it's a sound behind a bulkhead. Later it comes to him at night in his bunk in the crew quarters, the one room meant for rest. Flashback cutscenes take him back to the family he left and the choice he made. And it follows him into the wrecks, the irradiated, claustrophobic hulls of crashed satellites and ships.
 
 Shooting it works, in a way. It comes apart in ash and static, but the round keeps going and punches a real hole in the pressure hull behind it.
 
-*(In the build: the creature's manifestations, the escalation and the hull breaches. In development: its voice, the guilt lines and the bunk scenes.)*
+*(In the build: the creature's manifestations, the escalation, its hunts in the wrecks and the hull breaches. In development: its voice, the guilt lines, the bunk scenes and the flashbacks.)*
+
+### What the update is built on
+
+The family story isn't starting from nothing. The systems that will carry it are already in the v0.2.1 build:
+
+| In the build today | In the update |
+|---|---|
+| Keepsakes at the head of the bunk you can read and return to, which steady your breathing: a letter from his mother and his niece's crayon drawing | His wife's message and his daughter's drawing |
+| Whispers that speak his guilt: his name, his father's voice, the greenhouse fire | The creature's four lines |
+| A.R.I.A.'s morale support: real stories of people who were this alone, and a practical next step | The same voice, now his guiding light through the silence after Sol 2 |
+| A Directorate file, decrypted on Sol 10, that explains why he was chosen to stay | Rewritten to fit a man with a family: the contract that pays for the transplant is the reason he can't leave |
+| A nine-page epilogue shaped by your choices | Rewritten for the new ending |
 
 ## The wrecks
 
@@ -72,7 +86,7 @@ Three dead spacecraft lie within rover range, each with its own radiation source
 
 Tight corridors, a dose counter that keeps climbing, a way in that collapses behind you, and the creature, which comes far more often in there.
 
-*(In code: the wreck missions, radiation shielding and the creature's wreck behaviour. The wreck sites arrive in the next build's map.)*
+*(In the build from v0.2.1: all three wreck sites, radiation shielding and the creature's wreck behaviour.)*
 
 ## Twelve Sols
 

@@ -6,7 +6,7 @@ A hard sci-fi survival horror game. Mars, 2087. One crew member is left at the A
 
 Made by **[Lit4alrt7](https://github.com/Lit4alrt7)** in Unreal Engine 5.3 and C++.
 
-**[⬇ Download the Windows build](https://github.com/Lit4alrt7/ARES-VI/releases/latest/download/ARES-IV-Win64.zip)** · [All releases](https://github.com/Lit4alrt7/ARES-VI/releases) · [Report a bug](https://github.com/Lit4alrt7/ARES-VI/issues/new/choose)
+**[⬇ Download the Windows build](https://github.com/Lit4alrt7/ARES-VI/releases/latest/download/ARES-IV-Win64.zip)** · [▶ Watch the teaser](https://github.com/Lit4alrt7/ARES-VI/releases/latest/download/ARES-VI-Teaser.mp4) · [All releases](https://github.com/Lit4alrt7/ARES-VI/releases) · [Report a bug](https://github.com/Lit4alrt7/ARES-VI/issues/new/choose)
 
 ## Pages
 

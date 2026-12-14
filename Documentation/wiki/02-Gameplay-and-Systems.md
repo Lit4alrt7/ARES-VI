@@ -132,7 +132,7 @@ Its strikes are psychosomatic: a heart-rate spike, tunnel vision, a stamina cras
 
 ![The round went through](https://raw.githubusercontent.com/Lit4alrt7/ARES-VI/main/Documentation/screenshots/hull-breach.png)
 
-*In development: the creature's voice ("You left them there." "You won't make it." "It wasn't worth it.") and night visits in the bunk. See [Lore & Story](01-Lore-and-Story.md#the-creature).*
+*In development (v0.3.0): the creature's voice ("You left them there." "You won't make it." "It wasn't worth it." "There is no forgiveness for you."), night scenes in the bunk and flashback cutscenes. See [Lore & Story](01-Lore-and-Story.md#the-creature).*
 
 ## Wreck expeditions
 

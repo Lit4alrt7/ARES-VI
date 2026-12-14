@@ -12,7 +12,7 @@ What ARES-VI is made of, how big it is, and how the parts talk to each other.
 | Engine | Unreal Engine 5.3, one C++ runtime module (`MarsSurvival`) |
 | Code size | 183 C++ files, about 56,000 lines (v0.2.1) |
 | Platform | Windows 10/11, 64-bit |
-| Campaign | 12 Sols in four acts, designed for about eight hours, then free roam |
+| Campaign | 12 Sols in four acts, 81 objectives, designed for about eight hours, then free roam |
 | Download | 182 MB zip, about 0.3 GB unpacked (v0.2.1) |
 | Look | PS1-era on purpose: vertex jitter, affine texture warp, Bayer dither, CRT scanlines |
 | Audio | Synthesised in real time; A.R.I.A. speaks through the Windows speech API |
@@ -41,6 +41,7 @@ AMarsGameMode ─── splash, main menu, briefing, tutorial card, saves, task 
    │
    ├─ UMarsNarrativeDirector ─ the 12-Sol objective list; completes steps from
    │                           Report("EventName") calls or world conditions
+   ├─ UMarsDirector ────────── the base that learns where you settle and turns on it
    ├─ UMarsEnvironmentSubsystem ─ Sol clock, temperature, dust storms, solar events
    ├─ UMarsStationSubsystem ── module registry, RTG grid, alerts
    └─ UAriaSubsystem ───────── telemetry in, A.R.I.A.'s reports and conversation out
@@ -66,13 +67,13 @@ Three patterns hold it together:
 
 | Folder | Files | What's in it |
 |---|---|---|
-| `World/` | 48 | Station, terrain and surface generators, environment, storms, ladders, roof, vents, doors, hull breaches, rover sites, wrecks, radiation, audio logs |
+| `World/` | 50 | Station, terrain and surface generators, environment, storms, ladders, roof, vents, doors, hull breaches, rover sites, wrecks, radiation, audio logs |
 | `UI/` | 26 | HUD, menus, A.R.I.A.'s terminal, the CCTV monitor, the six task screens, the arcade game, the epilogue |
-| `Core/` | 21 | Game mode, narrative director, lore, hints, saves, settings, tutorial |
+| `Core/` | 23 | Game mode, narrative director, the base director, lore, hints, saves, settings, tutorial |
 | `Stations/` | 14 | Every interactive machine, the CCTV bank, packaging unit, upper-deck stations |
 | `Base/` | 11 | Pressurised modules: pressure, heat, seals, CO2, hull |
 | `Equipment/` | 10 | Pistol, physical bullets, weld gun, torque wrench, dosimeter |
-| `Player/` | 10 | The character, biometrics, suit, fatigue, first-person arms |
+| `Player/` | 12 | The character, biometrics, suit, fatigue, claustrophobia, first-person arms |
 | `Audio/` | 8 | Procedural synth, mixer, A.R.I.A.'s voice and speech shaping |
 | `Items/` | 7 | Item types, inventory, pickups |
 | `AI/` | 6 | A.R.I.A.: telemetry, the offline dialogue core, the optional online client |
@@ -89,8 +90,10 @@ Class-level detail: [Architecture.md](https://github.com/Lit4alrt7/ARES-VI/blob/
 |---|---|
 | Build | Visual Studio 2022 (MSVC 14.44.35207, pinned) or the editor's rebuild prompt |
 | Package | `Scripts/Package-Windows.ps1`: Shipping build, cook, stage, zip, `VERSION.txt`, SHA-256 |
-| Publish | `Scripts/Publish-Release.ps1`: the GitHub Release with the zip and checksum |
-| Media | `Scripts/Capture-Media.ps1`: screenshots and GIFs straight from the game, unattended |
+| Torrent | `Scripts/New-Torrent.ps1`: a web-seeded `.torrent` and magnet link for the zip |
+| Publish | `Scripts/Publish-Release.ps1`: the GitHub Release with the zip, checksum, torrent, magnet link and the teaser |
+| Media | `Scripts/Capture-Media.ps1`: screenshots, GIFs and smooth 24 fps clips straight from the game, unattended |
+| Teaser | `Scripts/Build-Trailer.ps1`: the README gameplay GIF, the teaser thumbnail and the teaser video |
 | Wiki | `Scripts/Publish-Wiki.ps1`: mirrors `Documentation/wiki/` to this wiki |
 
 Release builds are packaged from a clean checkout of a pushed commit, so what you download matches the source tagged on the release.
